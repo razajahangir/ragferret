@@ -47,7 +47,9 @@ async def build_components(settings: Settings) -> Components:
     reranker = LocalOnnxReranker(settings) if settings.reranker == "local" else None
     search = SearchPipeline(embedder, VectorRetriever(pool), KeywordRetriever(pool),
                             ReciprocalRankFusion(settings.rrf_k), candidates_k=settings.candidates_k,
-                            hybrid_default=settings.hybrid_enabled, reranker=reranker)
+                            hybrid_default=settings.hybrid_enabled, reranker=reranker,
+                            dedup_near_chunks=settings.dedup_near_chunks,
+                            dedup_overlap_ratio=settings.dedup_overlap_ratio)
     return Components(store=store, embedder=embedder, ingestor=ingestor, search=search, reranker=reranker)
 
 

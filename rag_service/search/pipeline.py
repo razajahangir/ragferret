@@ -1,5 +1,5 @@
 """Search pipeline: embed query -> vector + keyword retrieval (concurrently) -> RRF fusion
--> optional reranker (RERANKER=local) -> top_k, with per-stage timings."""
+-> optional near-duplicate collapse -> optional reranker (RERANKER=local) -> top_k."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from ..embedding.base import Embedder
 from ..ingest import check_model
 from ..store.repository import Collection
 from .base import Fusion, Hit, Reranker, Retriever
+from .dedup import collapse_near_duplicates
 
 log = logging.getLogger("rag.search")
 
@@ -29,7 +30,8 @@ def _ms(since: float) -> float:
 
 class SearchPipeline:
     def __init__(self, embedder: Embedder, vector: Retriever, keyword: Retriever, fusion: Fusion,
-                 candidates_k: int = 50, hybrid_default: bool = True, reranker: Reranker | None = None) -> None:
+                 candidates_k: int = 50, hybrid_default: bool = True, reranker: Reranker | None = None,
+                 dedup_near_chunks: bool = True, dedup_overlap_ratio: float = 0.85) -> None:
         self.embedder = embedder
         self.vector = vector
         self.keyword = keyword
@@ -37,12 +39,14 @@ class SearchPipeline:
         self.candidates_k = candidates_k
         self.hybrid_default = hybrid_default
         self.reranker = reranker
+        self.dedup_near_chunks = dedup_near_chunks
+        self.dedup_overlap_ratio = dedup_overlap_ratio
 
     async def search(self, collection: Collection, query: str, top_k: int, hybrid: bool | None = None) -> SearchResult:
         check_model(collection, self.embedder)
         hybrid = self.hybrid_default if hybrid is None else hybrid
         timings: dict[str, float | None] = {"embed": None, "vector_search": None, "keyword_search": None,
-                                            "fusion": None, "rerank": None}
+                                            "fusion": None, "dedup": None, "rerank": None}
         started = time.perf_counter()
 
         t = time.perf_counter()
@@ -71,6 +75,11 @@ class SearchPipeline:
             timings["fusion"] = _ms(t)
         else:
             hits = await timed(self.vector, "vector_search")
+
+        if self.dedup_near_chunks:
+            t = time.perf_counter()
+            hits = collapse_near_duplicates(hits, overlap_ratio=self.dedup_overlap_ratio)
+            timings["dedup"] = _ms(t)
 
         mode = "hybrid" if hybrid else "vector"
         if self.reranker is not None:

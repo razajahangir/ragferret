@@ -82,6 +82,9 @@ class Settings(BaseSettings):
     rrf_k: int = Field(default=60, ge=1)
     default_top_k: int = Field(default=5, ge=1)
     max_top_k: int = Field(default=50, ge=1)
+    # After fusion, drop same-document chunks that nearly duplicate an earlier hit (frees top_k for other sections)
+    dedup_near_chunks: bool = True
+    dedup_overlap_ratio: float = Field(default=0.85, ge=0, le=1)  # word Jaccard; containment always collapses
 
     # ---------- Reranker (optional cross-encoder after fusion) ----------
     # none = off (results in fusion order) | local = cross-encoder as ONNX on CPU, files in model_dir

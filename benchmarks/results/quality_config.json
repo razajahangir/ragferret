@@ -1,0 +1,82 @@
+{
+  "run_name": "quality",
+  "started_at": "2026-12-16T13:53:55.699761+00:00",
+  "finished_at": "2026-12-16T13:56:04.709175+00:00",
+  "ragferret_version": {
+    "version": "1.0.0",
+    "api": "1"
+  },
+  "health": {
+    "status": "ok",
+    "database": "ok",
+    "embedder": "ok",
+    "provider": "local",
+    "model": "BAAI/bge-m3",
+    "reranker": "ok",
+    "reranker_model": "Xenova/bge-reranker-base"
+  },
+  "collection": {
+    "name": "llm-evals",
+    "embedding_model": "BAAI/bge-m3",
+    "embedding_dim": 1024,
+    "fts_language": "english",
+    "document_count": 16,
+    "chunk_count": 97,
+    "created_at": "2026-12-16T13:49:38.785483Z"
+  },
+  "llm_evals": {
+    "repo": "https://github.com/razajahangir/llm-evals.git",
+    "source": "local",
+    "path": "/tmp/llm-evals",
+    "commit": "ef8b397118f7c524fffc5ee64a8d698cab0d75dc"
+  },
+  "observed": {
+    "embedding": {
+      "provider": "local",
+      "model": "BAAI/bge-m3",
+      "ready": "ok",
+      "dim": 1024
+    },
+    "reranker": {
+      "status": "ok",
+      "model": "Xenova/bge-reranker-base"
+    },
+    "database": "ok"
+  },
+  "declared": {
+    "embedding_provider": "local",
+    "embedding_model": "BAAI/bge-m3",
+    "embedding_dim": 1024,
+    "parser_backend": "basic",
+    "token_counter": "approx",
+    "chunk_strategy": "sentence_packer",
+    "chunk_tokens": 300,
+    "chunk_overlap_ratio": 0.3,
+    "candidates_k": 50,
+    "rrf_k": 60,
+    "dedup_near_chunks": true,
+    "dedup_overlap_ratio": 0.85,
+    "local_model_repo": "Xenova/bge-m3",
+    "local_model_file": "onnx/model_quantized.onnx",
+    "reranker": "local",
+    "rerank_model_repo": "Xenova/bge-reranker-base",
+    "rerank_model_file": "onnx/model_quantized.onnx",
+    "rerank_candidates": 10,
+    "rerank_min_score": 0.0,
+    "rerank_min_keep": 0,
+    "fts_language": "english",
+    "hybrid_enabled_default": true
+  },
+  "search": {
+    "top_k": 10,
+    "hybrid": true,
+    "response_modes": [
+      "hybrid+rerank"
+    ]
+  },
+  "notes": [
+    "Retrieval-only: scores source_docs and gold_passage against POST /search hits.",
+    "D01 multi-turn rows are queried as standalone questions (no conversation state).",
+    "Rows without source_docs/gold_passage are recorded for latency but excluded from pass rates."
+  ]
+}

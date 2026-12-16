@@ -13,6 +13,7 @@ That picture is a placeholder. The ferret mascot goes in `docs/mascot.png`.
 - pgvector storage, with an HNSW index per collection.
 - Multi-project API keys, so one server can keep each project's collections separate.
 - Fully offline in Docker: the model is downloaded once into a volume, then the API and database need no internet.
+- Retrieval evaluation on [llm-evals](https://github.com/razajahangir/llm-evals): [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
 
 ## Quick start
 
@@ -71,7 +72,7 @@ curl -s -X POST 127.0.0.1:8080/search \
       "ranks": {"vector": 1, "keyword": 1}
     }
   ],
-  "timings_ms": {"embed": 27.9, "vector_search": 1.4, "keyword_search": 1.1, "fusion": 0.0, "rerank": null, "total": 29.4}
+  "timings_ms": {"embed": 27.9, "vector_search": 1.4, "keyword_search": 1.1, "fusion": 0.0, "dedup": 0.0, "rerank": null, "total": 29.4}
 }
 ```
 
@@ -178,8 +179,9 @@ the write transaction, under a per-collection lock.
 without an outline), `page`, `text`, `score` and `ranks`. `score` is the RRF score in hybrid mode,
 the cosine similarity in vector mode, and the reranker's relevance probability (0..1) when the
 reranker ran (`mode` then ends in `+rerank`). `ranks` gives the 1-based rank in each retriever (and
-`rerank`). `timings_ms` covers `embed`, `vector_search`, `keyword_search`, `fusion`, `rerank` (null
-when the reranker is off or did not run) and `total`.
+`rerank`). `timings_ms` covers `embed`, `vector_search`, `keyword_search`, `fusion`, `dedup` (null
+when near-duplicate collapse is off), `rerank` (null when the reranker is off or did not
+run) and `total`.
 
 **Reranker (optional).** `RERANKER=local` scores the first `RERANK_CANDIDATES` fused hits with a
 cross-encoder (default `Xenova/bge-reranker-base`, int8 ONNX, CPU), sorts by that score and drops
@@ -237,7 +239,8 @@ Token counts are estimated (`TOKEN_COUNTER=approx`), so api mode needs no tokeni
 2. The vector search (top `CANDIDATES_K`, cosine) and the keyword search (OR of the query's
    words, ranked with `ts_rank_cd`) run concurrently.
 3. RRF fuses the two lists: `score = Σ 1/(RRF_K + rank)`.
-4. The top `top_k` results are returned.
+4. With `DEDUP_NEAR_CHUNKS=true` (default), same-document near-duplicate chunks are dropped so `top_k` covers different sections.
+5. The top `top_k` results are returned (optionally after the reranker).
 
 With `HYBRID_ENABLED=false`, or `"hybrid": false` in a request, only vector search runs.
 
@@ -261,6 +264,7 @@ if anything is wrong.
 | `TOKEN_COUNTER` | `approx` | `model` = exact (local mode) |
 | `FTS_LANGUAGE` | `simple` | Default text-search config for new collections |
 | `HYBRID_ENABLED`, `CANDIDATES_K`, `RRF_K` | `true`, `50`, `60` | |
+| `DEDUP_NEAR_CHUNKS`, `DEDUP_OVERLAP_RATIO` | `true`, `0.85` | Drop same-document near-duplicate chunks after fusion |
 | `DEFAULT_TOP_K`, `MAX_TOP_K` | `5`, `50` | |
 | `RAG_API_KEY` | | Bearer key for the default project. Required unless `RAG_API_KEYS` is set or no-auth is on |
 | `RAG_API_KEYS` | | `project:key,project:key`. Each key is limited to that project |
@@ -291,6 +295,15 @@ MODEL_DIR=./models uv run python -m rag_service prefetch   # optional: enables t
 RAG_TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/rag_test MODEL_DIR=./models uv run pytest -q
 docker compose --profile test run --rm tests    # everything, in Docker, with no internet access
 uvx ruff check .
+```
+
+### Retrieval evaluation (llm-evals)
+
+RagFerret is scored on **retrieval** (document hit / passage hit / retrieval ok), not answer accuracy. Published profiles and settings: [benchmarks/RESULTS.md](benchmarks/RESULTS.md). How to reproduce: [benchmarks/README.md](benchmarks/README.md).
+
+```bash
+uv run python scripts/benchmark_llm_evals.py \
+  --api-key "$RAG_API_KEY" --from-env .env --run-name default --top-k 5 --hybrid
 ```
 
 The integration tests drop and recreate the `rag_*` tables. They refuse to run unless the

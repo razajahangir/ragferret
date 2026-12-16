@@ -84,7 +84,8 @@ def test_upload_search_and_documents(client):
     assert (top["section"], top["filename"]) == ("Precios", "kb.md")
     assert top["ranks"]["vector"] >= 1 and top["ranks"]["keyword"] == 1
     assert len(body["hits"]) == 2
-    assert set(body["timings_ms"]) == {"embed", "vector_search", "keyword_search", "fusion", "rerank", "total"}
+    assert set(body["timings_ms"]) == {
+        "embed", "vector_search", "keyword_search", "fusion", "dedup", "rerank", "total"}
     assert body["timings_ms"]["rerank"] is None
 
     vec = client.post("/search", json={"query": "aparcamiento", "collection": "kb", "hybrid": False}).json()
