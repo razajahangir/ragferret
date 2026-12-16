@@ -19,7 +19,11 @@ from ..ingest import EmptyDocument
 from ..parsing.base import ParseError
 from ..parsing.registry import UnsupportedFileType
 from ..store.repository import Collection, CollectionExists, InvalidFtsLanguage
+from ..benchmarks.jobs import SHIPPED_BASELINES, job_to_dict
+from ..runtime_settings import SettingsPatch, apply_settings_patch, public_settings, save_overrides
 from .schemas import (
+    BenchmarkCreate,
+    BenchmarkRunOut,
     CollectionCreate,
     CollectionOut,
     DocumentOut,
@@ -27,6 +31,7 @@ from .schemas import (
     SearchHit,
     SearchRequest,
     SearchResponse,
+    SettingsOut,
     UploadResponse,
     UploadResult,
 )
@@ -53,6 +58,15 @@ def require_api_key(request: Request,
 
 def _project(request: Request) -> str:
     return request.state.project
+
+
+def _require_admin(request: Request) -> None:
+    """Server-wide settings and benchmark runs require the default admin key (not a project key)."""
+    if _project(request) != "":
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "server settings and benchmarks require the default admin key (RAG_API_KEY)",
+        )
 
 
 health = APIRouter(prefix="/health", tags=["health"])
@@ -210,9 +224,97 @@ async def search(request: Request, body: SearchRequest) -> SearchResponse:
     if top_k > s.max_top_k:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"top_k must be <= MAX_TOP_K={s.max_top_k}")
     coll = await _collection_or_404(request, body.collection)
-    result = await c.search.search(coll, body.query, top_k, body.hybrid)
+    result = await c.search.search(coll, body.query, top_k, body.hybrid, body.rerank)
     hits = [SearchHit(chunk_id=h.chunk_id, document_id=h.document_id, filename=h.filename,
                       section=h.heading or (f"page {h.page}" if h.page else None), page=h.page, text=h.text,
                       score=h.score, ranks=h.ranks) for h in result.hits]
     return SearchResponse(collection=coll.name, query=body.query, mode=result.mode, hits=hits,
                           timings_ms=result.timings_ms)
+
+
+# ---------- settings (dashboard) ----------
+@api.get("/settings", response_model=SettingsOut, tags=["settings"])
+async def get_settings(request: Request) -> SettingsOut:
+    _require_admin(request)
+    data = public_settings(request.app.state.settings)
+    return SettingsOut(**data)
+
+
+@api.patch("/settings", response_model=SettingsOut, tags=["settings"])
+async def patch_settings(request: Request, body: SettingsPatch) -> SettingsOut:
+    from ..app import apply_runtime_settings
+
+    _require_admin(request)
+    current = request.app.state.settings
+    try:
+        new_settings, overrides = apply_settings_patch(current, body)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    try:
+        await apply_runtime_settings(request.app, new_settings)
+    except RuntimeError as e:
+        # e.g. Postgres unreachable — keep previous live components; do not persist
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    try:
+        save_overrides(new_settings, overrides)
+    except OSError as e:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            f"could not persist settings: {e}") from e
+    return SettingsOut(**public_settings(request.app.state.settings))
+
+
+# ---------- benchmarks ----------
+@api.get("/benchmarks/baselines", tags=["benchmarks"])
+async def benchmark_baselines() -> list[dict]:
+    return SHIPPED_BASELINES
+
+
+@api.get("/benchmarks/runs", response_model=list[BenchmarkRunOut], tags=["benchmarks"])
+async def list_benchmark_runs(request: Request) -> list[BenchmarkRunOut]:
+    mgr = request.app.state.benchmarks
+    live = [BenchmarkRunOut(**job_to_dict(j)) for j in mgr.list_jobs()]
+    live_ids = {j.id for j in mgr.list_jobs()}
+    disk = []
+    for row in mgr.discover_disk_runs():
+        if row["id"] in live_ids:
+            continue
+        disk.append(BenchmarkRunOut(
+            id=row["id"], run_name=row["run_name"], status=row["status"],
+            progress=0, total=0, message="completed", top_k=0, hybrid=None,
+            collection="", started_at=row.get("started_at"), finished_at=row.get("finished_at"),
+            summary=row.get("summary"), artifacts=row.get("artifacts"),
+        ))
+    return live + disk
+
+
+@api.get("/benchmarks/runs/{run_id}", response_model=BenchmarkRunOut, tags=["benchmarks"])
+async def get_benchmark_run(request: Request, run_id: str) -> BenchmarkRunOut:
+    mgr = request.app.state.benchmarks
+    job = mgr.get(run_id)
+    if job is not None:
+        return BenchmarkRunOut(**job_to_dict(job))
+    for row in mgr.discover_disk_runs():
+        if row["id"] == run_id or row["run_name"] == run_id:
+            return BenchmarkRunOut(
+                id=row["id"], run_name=row["run_name"], status=row["status"],
+                progress=0, total=0, message="completed", top_k=0, hybrid=None,
+                collection="", started_at=row.get("started_at"), finished_at=row.get("finished_at"),
+                summary=row.get("summary"), artifacts=row.get("artifacts"),
+            )
+    raise HTTPException(status.HTTP_404_NOT_FOUND, f"benchmark run {run_id!r} not found")
+
+
+@api.post("/benchmarks/runs", status_code=201, response_model=BenchmarkRunOut, tags=["benchmarks"])
+async def start_benchmark_run(request: Request, body: BenchmarkCreate) -> BenchmarkRunOut:
+    _require_admin(request)
+    mgr = request.app.state.benchmarks
+    try:
+        job = await mgr.start(
+            run_name=body.run_name, top_k=body.top_k, hybrid=body.hybrid,
+            collection=body.collection, reuse_collection=body.reuse_collection,
+            limit=body.limit, notes=body.notes, project=_project(request),
+            components=_c(request),
+        )
+    except RuntimeError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+    return BenchmarkRunOut(**job_to_dict(job))

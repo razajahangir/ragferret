@@ -25,9 +25,13 @@ Hay aparcamiento gratuito para pacientes en la calle Mayor.
 """
 
 
-def make_client(api_key=None, max_upload_mb=1, api_keys=None):
+def make_client(api_key=None, max_upload_mb=1, api_keys=None, model_dir=None, **settings_kw):
+    from pathlib import Path
+
     settings = Settings(database_url="postgresql://unused/x", rag_api_key=api_key, rag_api_keys=api_keys,
-                        max_upload_mb=max_upload_mb, fts_language="spanish")
+                        max_upload_mb=max_upload_mb, fts_language="spanish",
+                        model_dir=Path(model_dir) if model_dir else Path("/tmp/ragferret-test-models"),
+                        **settings_kw)
     catalog, emb = MemoryCatalog(), FakeEmbedder()
     comps = Components(
         store=catalog, embedder=emb,
@@ -153,7 +157,7 @@ def test_api_key():
 
 
 def test_version_is_1_0_0():
-    assert (__version__, API_VERSION) == ("1.0.0", "1")
+    assert (__version__, API_VERSION) == ("1.1.0", "1")
 
 
 def test_project_keys_cannot_see_each_others_collections():

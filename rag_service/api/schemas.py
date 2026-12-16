@@ -57,6 +57,45 @@ class SearchRequest(BaseModel):
     collection: str = Field(pattern=COLLECTION_NAME)
     top_k: int | None = Field(default=None, ge=1, description="Default: DEFAULT_TOP_K, max: MAX_TOP_K")
     hybrid: bool | None = Field(default=None, description="Default: HYBRID_ENABLED")
+    rerank: bool | None = Field(
+        default=None,
+        description="Override reranker for this request. Default: on when RERANKER=local is loaded. "
+                    "true with no loaded reranker is ignored (fusion order).",
+    )
+
+
+class SettingsOut(BaseModel):
+    tunable: dict
+    readonly: dict
+    presets: list[dict]
+    chunk_strategy: str
+
+
+class BenchmarkCreate(BaseModel):
+    run_name: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+    top_k: int = Field(default=5, ge=1, le=50)
+    hybrid: bool | None = Field(default=None, description="Default: current HYBRID_ENABLED")
+    collection: str = Field(default="llm-evals", pattern=COLLECTION_NAME)
+    reuse_collection: bool = False
+    limit: int | None = Field(default=None, ge=1, le=500, description="Smoke: only first N questions")
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class BenchmarkRunOut(BaseModel):
+    id: str
+    run_name: str
+    status: str  # queued | running | completed | failed
+    progress: int
+    total: int
+    message: str
+    top_k: int
+    hybrid: bool | None
+    collection: str
+    started_at: str | None = None
+    finished_at: str | None = None
+    summary: dict | None = None
+    error: str | None = None
+    artifacts: dict[str, str] | None = None
 
 
 class SearchHit(BaseModel):

@@ -1,6 +1,6 @@
 [project]
 name = "ragferret"
-version = "1.0.0"
+version = "1.1.0"
 description = "RagFerret: self-hosted RAG retrieval. Hybrid BGE-M3 and PostgreSQL full-text search, optional reranker, pgvector."
 readme = "README.md"
 requires-python = ">=3.12"

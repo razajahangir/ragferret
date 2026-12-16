@@ -1,7 +1,8 @@
 # Quick start:
 #   cp .env.example .env     (set POSTGRES_PASSWORD and RAG_API_KEY)
 #   docker compose up -d     (first start downloads BGE-M3, ~590 MB, into the "models" volume)
-#   open http://127.0.0.1:8080/docs
+#   open http://127.0.0.1:8080/      (dashboard; localhost only)
+#   open http://127.0.0.1:8080/docs  (OpenAPI)
 # Offline / air-gapped: set ALLOW_DOWNLOAD=false and download once beforehand with
 #   docker compose --profile setup run --rm rag-prefetch
 name: ragferret

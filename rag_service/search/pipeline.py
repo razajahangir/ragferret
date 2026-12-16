@@ -42,9 +42,12 @@ class SearchPipeline:
         self.dedup_near_chunks = dedup_near_chunks
         self.dedup_overlap_ratio = dedup_overlap_ratio
 
-    async def search(self, collection: Collection, query: str, top_k: int, hybrid: bool | None = None) -> SearchResult:
+    async def search(self, collection: Collection, query: str, top_k: int, hybrid: bool | None = None,
+                     rerank: bool | None = None) -> SearchResult:
         check_model(collection, self.embedder)
         hybrid = self.hybrid_default if hybrid is None else hybrid
+        # None = follow server config (reranker loaded means on); True requires a loaded reranker
+        use_rerank = (self.reranker is not None) if rerank is None else bool(rerank)
         timings: dict[str, float | None] = {"embed": None, "vector_search": None, "keyword_search": None,
                                             "fusion": None, "dedup": None, "rerank": None}
         started = time.perf_counter()
@@ -82,7 +85,7 @@ class SearchPipeline:
             timings["dedup"] = _ms(t)
 
         mode = "hybrid" if hybrid else "vector"
-        if self.reranker is not None:
+        if use_rerank and self.reranker is not None:
             t = time.perf_counter()
             try:
                 hits = await self.reranker.rerank(query, hits, top_k)
@@ -90,6 +93,8 @@ class SearchPipeline:
                 mode += "+rerank"
             except Exception as e:  # noqa: BLE001 - not loaded or failed: answer in fusion order instead
                 log.warning("reranker skipped: %s", e)
+        elif use_rerank and self.reranker is None:
+            log.warning("rerank requested but no reranker is loaded")
 
         timings["total"] = _ms(started)
         return SearchResult(hits=hits[:top_k], mode=mode, timings_ms=timings)

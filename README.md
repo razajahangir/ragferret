@@ -1,36 +1,24 @@
-# RagFerret
+<p align="center">
+  <img src="docs/mascot.png" alt="RAGFerret" width="180" />
+</p>
 
-Self-hosted RAG retrieval that ferrets out the right passages from your documents.
+<h1 align="center">RAGFerret</h1>
 
-![RagFerret mascot](docs/mascot.png)
+<p align="center">
+  <strong>Self-hosted hybrid RAG retrieval that ferrets out the right passages from your documents.</strong>
+</p>
 
-That picture is a placeholder. The ferret mascot goes in `docs/mascot.png`.
+<p align="center">
+  <a href="https://github.com/razajahangir/ragferret/actions/workflows/test.yml"><img src="https://github.com/razajahangir/ragferret/actions/workflows/test.yml/badge.svg" alt="Tests" /></a>
+  <a href="https://github.com/razajahangir/ragferret/releases"><img src="https://img.shields.io/badge/release-v1.1.0-2a9aa8" alt="Release v1.1.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7b6bb5" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/python-3.12+-3776ab" alt="Python 3.12+" />
+  <img src="https://img.shields.io/badge/docker-ready-2496ed" alt="Docker ready" />
+</p>
 
-## Features
+---
 
-- Hybrid search: [BGE-M3](https://huggingface.co/BAAI/bge-m3) vectors plus PostgreSQL full-text, fused with reciprocal rank fusion (RRF).
-- Optional cross-encoder reranker.
-- pgvector storage, with an HNSW index per collection.
-- Multi-project API keys, so one server can keep each project's collections separate.
-- Fully offline in Docker: the model is downloaded once into a volume, then the API and database need no internet.
-- Retrieval evaluation on [llm-evals](https://github.com/razajahangir/llm-evals): [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
-
-## Quick start
-
-```bash
-cp .env.example .env          # set POSTGRES_PASSWORD and RAG_API_KEY (openssl rand -hex 18)
-docker compose up -d          # first start downloads BGE-M3 (~590 MB) into the "models" volume
-curl -s 127.0.0.1:8080/version
-curl -s 127.0.0.1:8080/health/ready
-```
-
-API reference: [docs/api.md](docs/api.md). Hosting one container per project, or one shared server behind Caddy: [docs/hosting.md](docs/hosting.md).
-
-Release 1.0.0. Image tags for a release such as `v1.0.0` are `ghcr.io/razajahangir/ragferret:1.0.0` and `ghcr.io/razajahangir/ragferret:1`. A breaking API change needs a new major version ([CHANGELOG.md](CHANGELOG.md)).
-
-The API listens on `127.0.0.1` only. PostgreSQL sits on an internal network with no published port. The process is `python -m rag_service`, and the environment variables keep their `RAG_` names.
-
-Upload PDF, Word, Markdown, and text into collections, then search them. Embeddings run locally on CPU with onnxruntime (no PyTorch), or through any OpenAI-compatible `/embeddings` API. There is no LlamaIndex or LangChain: each stage is a small class behind a `Protocol`.
+Upload PDF, Word, Markdown, or text files into collections and retrieve ranked passages over HTTP or from the built-in localhost dashboard. Runs in Docker with PostgreSQL (`pgvector` + full-text search) and local CPU embeddings (`BGE-M3` ONNX, no PyTorch) — or any OpenAI-compatible `/embeddings` API. No LlamaIndex or LangChain.
 
 ```
 upload ─► parse (pdf/docx/md/txt) ─► sentence chunker ─► embed ─► PostgreSQL (pgvector + tsvector)
@@ -39,7 +27,52 @@ search ─► embed query ─┬─► vector search  (HNSW, cosine) ─┐
                        └─► keyword search (full text)    ─┴─► RRF fusion ─► [reranker] ─► top_k
 ```
 
-### Try it
+## Quick start
+
+```bash
+git clone https://github.com/razajahangir/ragferret.git
+cd ragferret
+./scripts/install.sh
+```
+
+What the installer does:
+1. Creates `.env` with a generated `RAG_API_KEY` and `POSTGRES_PASSWORD` (re-running keeps existing secrets).
+2. Builds and starts the Docker stack (first run downloads BGE-M3, ~590 MB, into the `models` volume).
+3. Prints your **dashboard URL** (`http://127.0.0.1:8080/`, bound to localhost only) and **API key**.
+
+Open the dashboard, paste the API key, and you can immediately:
+- **Collections & Documents** — create collections and upload PDF/DOCX/MD/TXT files.
+- **Search lab** — test hybrid vs. vector search, `top_k`, and reranking with per-stage timings.
+- **Settings lab** — tune chunk size/overlap, RRF, reranker, embedding provider/API key, or PostgreSQL connection.
+- **Benchmarks** — run [llm-evals](https://github.com/razajahangir/llm-evals) retrieval benchmarks and compare against shipped baselines.
+
+<details>
+<summary>Manual setup (without install script)</summary>
+
+```bash
+cp .env.example .env          # set POSTGRES_PASSWORD and RAG_API_KEY (openssl rand -hex 18)
+docker compose up -d --build  # builds the API + dashboard image and starts Postgres
+open http://127.0.0.1:8080/   # dashboard (localhost only; uses RAG_PORT from .env)
+curl -s 127.0.0.1:8080/health/ready
+```
+
+</details>
+
+## Features
+
+- **Hybrid search** — [BGE-M3](https://huggingface.co/BAAI/bge-m3) vectors + PostgreSQL full-text search, fused with Reciprocal Rank Fusion (RRF).
+- **Optional cross-encoder reranker** — local ONNX reranker, toggleable globally or per search request.
+- **pgvector storage** — HNSW index per collection on PostgreSQL 14+.
+- **Built-in localhost dashboard** — same container, bound to `127.0.0.1` only (not exposed on your LAN).
+- **Multi-project API keys** — isolate collections per project on one shared server (`RAG_API_KEYS`).
+- **Offline-capable Docker** — models cache once in `/models`; works without internet afterward.
+- **Retrieval benchmarks** — evaluated on [llm-evals](https://github.com/razajahangir/llm-evals): [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+
+API reference: [docs/api.md](docs/api.md) · Hosting & Caddy HTTPS: [docs/hosting.md](docs/hosting.md) · Releases: [CHANGELOG.md](CHANGELOG.md).
+
+Image tags for a release such as `v1.1.0` are `ghcr.io/razajahangir/ragferret:1.1.0` and `ghcr.io/razajahangir/ragferret:1`. The process is `python -m rag_service`, and PostgreSQL sits on an internal Docker network with no published port.
+
+### Using the HTTP API directly
 
 ```bash
 curl -s -X POST 127.0.0.1:8080/collections \

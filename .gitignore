@@ -5,3 +5,6 @@ __pycache__/
 .env
 models/
 .cache/
+dashboard_dist/
+dashboard/node_modules/
+dashboard/dist/

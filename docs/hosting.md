@@ -1,6 +1,6 @@
 # Hosting
 
-Two ways to run 1.0.0. In both, Postgres is not published to the internet, and the API key stays on even when TLS is in front.
+Two ways to run 1.1.0. In both, Postgres is not published to the internet, and the API key stays on even when TLS is in front.
 
 Back up the database before an upgrade. Model files in the `models` volume can be downloaded again; the database is the documents.
 

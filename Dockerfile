@@ -1,9 +1,18 @@
-# RagFerret: self-hosted RAG retrieval.
+# RagFerret: self-hosted RAG retrieval + dashboard.
 # Build:  docker build -t ghcr.io/razajahangir/ragferret:1 .
 # Tests:  docker build --target test -t ragferret:test .
 # The embedding model is NOT in the image: it is downloaded once into the /models volume.
 
 ARG PYTHON_IMAGE=python:3.12-slim
+ARG NODE_IMAGE=node:22-alpine
+
+# ---------- dashboard: Vite/React SPA ----------
+FROM ${NODE_IMAGE} AS dashboard
+WORKDIR /src
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN npm ci
+COPY dashboard/ ./
+RUN npm run build
 
 # ---------- builder: resolve and install dependencies into /opt/venv ----------
 FROM ${PYTHON_IMAGE} AS builder
@@ -34,6 +43,7 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin rag 
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
 COPY rag_service ./rag_service
+COPY --from=dashboard /src/dist ./dashboard_dist
 USER rag
 VOLUME ["/models"]
 EXPOSE 8080

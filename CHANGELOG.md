@@ -4,6 +4,16 @@ RagFerret uses [semantic versioning](https://semver.org). The HTTP API's major v
 
 A breaking change to a request, a response, or an authentication rule needs a new major version: `2.0.0`, git tag `v2.0.0`, and image tags `ghcr.io/razajahangir/ragferret:2.0.0` and `:2`. Adding a field or an endpoint can stay on the same major version.
 
+## 1.1.0 — 2026-12-16
+
+Localhost admin dashboard and runtime controls (API stays compatible, `api` `1`).
+
+- Built-in liquid-glass dashboard on `http://127.0.0.1:$RAG_PORT/` (same container): collections, documents, search lab, settings lab, benchmarks. UI routes live under `/ui/*` so they do not collide with the HTTP API.
+- `GET`/`PATCH /settings` for in-process tunable config (chunking, search, reranker, embedding presets, embedding API key, PostgreSQL DSN). Overrides persist under `MODEL_DIR/dashboard-settings.json` (`0600`). Default admin key only; project-scoped keys get `403`.
+- `POST /search` accepts optional `rerank` override.
+- `GET`/`POST /benchmarks/runs` and `GET /benchmarks/baselines` for in-dashboard llm-evals retrieval jobs (`POST` requires the admin key).
+- `./scripts/install.sh` creates `.env` secrets, starts Compose, and prints the dashboard URL + API key.
+
 ## 1.0.0 — 2026-12-16
 
 First stable release.

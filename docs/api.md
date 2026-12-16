@@ -1,13 +1,13 @@
 # RagFerret HTTP API
 
-Version 1.0.0 (`api` `1`). Interactive schemas are also at `/docs`.
+Version 1.1.0 (`api` `1`). Interactive schemas are also at `/docs`.
 
 A breaking change to this API needs a new major version. See [CHANGELOG.md](../CHANGELOG.md).
 
 `GET /version` returns the running release:
 
 ```json
-{"version": "1.0.0", "api": "1"}
+{"version": "1.1.0", "api": "1"}
 ```
 
 ## Authentication
@@ -53,7 +53,7 @@ Process is up.
 
 ### `GET /version`
 
-No key. `{"version": "1.0.0", "api": "1"}`.
+No key. `{"version": "1.1.0", "api": "1"}`.
 
 ### `POST /collections`
 
@@ -154,6 +154,7 @@ Array of documents, ordered by filename.
 | `collection` | Name in the caller's project |
 | `top_k` | Optional. Default `DEFAULT_TOP_K`. Must be ≤ `MAX_TOP_K` |
 | `hybrid` | Optional. Default `HYBRID_ENABLED`. `false` is vector search only |
+| `rerank` | Optional. Default: on when a local reranker is loaded. `false` skips rerank for this request; `true` requests it when loaded |
 
 `200`:
 
@@ -185,6 +186,50 @@ Array of documents, ordered by filename.
 }
 ```
 
-`mode` is `hybrid` or `vector`. `section` is a heading, or `page N` for a PDF page without an outline. `score` is the RRF score in hybrid mode and cosine similarity in vector mode. `ranks` is the 1-based rank from each retriever. `rerank` in `timings_ms` is `null` when the reranker is off.
+`mode` is `hybrid` or `vector`, with `+rerank` when the reranker ran. `section` is a heading, or `page N` for a PDF page without an outline. `score` is the RRF score in hybrid mode and cosine similarity in vector mode. `ranks` is the 1-based rank from each retriever. `rerank` in `timings_ms` is `null` when the reranker is off.
 
 `404` if the collection is not in this project. `422` if `query` or `top_k` is invalid. `409`, `503`, and `502` are the same cases as upload.
+
+## Dashboard settings
+
+Requires the default admin key (`RAG_API_KEY`, or open mode). Project-scoped keys from `RAG_API_KEYS` receive `403`.
+
+### `GET /settings`
+
+Tunable settings (no secrets), read-only server fields, embedding presets, and `chunk_strategy` (`sentence_packer`).
+
+### `PATCH /settings`
+
+Partial update of tunable fields. Persists overrides under `MODEL_DIR/dashboard-settings.json` and reloads embedder / chunker / search / reranker in-process.
+
+`embedding_api_key` may be set for OpenAI-compatible embedding providers (never returned by `GET`; use `clear_embedding_api_key: true` to remove).
+
+Postgres: send `database_host`, `database_port`, `database_user`, `database_name`, and optionally `database_password` (omit password to keep the current one), or a full `database_url`. Also `db_pool_min` / `db_pool_max`. Apply reconnects the pool; a bad DSN returns `422` and is not persisted. `GET` returns a redacted `database` summary (host/user/db, `password_set`) — never the password or DSN.
+
+RagFerret’s own `RAG_API_KEY` and HTTP bind address stay env-only.
+
+`422` if the combined settings are invalid (same rules as env validation).
+
+## Benchmarks
+
+Bearer auth required; starting a run (`POST /benchmarks/runs`) requires the default admin key (`403` for project-scoped keys). One run at a time (`409` if another is active). Artifacts land in `MODEL_DIR/benchmarks/`.
+
+### `GET /benchmarks/baselines`
+
+Shipped llm-evals scorecard numbers from [benchmarks/RESULTS.md](../benchmarks/RESULTS.md).
+
+### `GET /benchmarks/runs`
+
+In-memory jobs plus completed runs found on disk.
+
+### `GET /benchmarks/runs/{id}`
+
+One run (live or disk).
+
+### `POST /benchmarks/runs`
+
+```json
+{"run_name": "dashboard", "top_k": 5, "hybrid": true, "limit": 10, "reuse_collection": false}
+```
+
+Uses the **current** server settings (chunking, reranker, embeddings). Downloads the llm-evals corpus into `MODEL_DIR/llm-evals-cache` on first run. `limit` is optional (smoke). Returns `201` with a job object; poll `GET /benchmarks/runs/{id}` for progress.

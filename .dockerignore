@@ -6,3 +6,6 @@ __pycache__
 models
 .git
 *.pyc
+dashboard/node_modules
+dashboard/dist
+dashboard_dist
