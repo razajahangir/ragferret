@@ -1,0 +1,190 @@
+# RagFerret HTTP API
+
+Version 1.0.0 (`api` `1`). Interactive schemas are also at `/docs`.
+
+A breaking change to this API needs a new major version. See [CHANGELOG.md](../CHANGELOG.md).
+
+`GET /version` returns the running release:
+
+```json
+{"version": "1.0.0", "api": "1"}
+```
+
+## Authentication
+
+`/health/live`, `/health/ready`, and `/version` are open.
+
+Every other route needs `Authorization: Bearer <key>`. A missing or unknown key is `401`.
+
+| Configuration | What the key can see |
+|---|---|
+| `RAG_API_KEY` | The default project. This is single-key mode. |
+| `RAG_API_KEYS=dialocal:<key>,acme:<key>` | Each key sees only the collections in its project. |
+| Both | `RAG_API_KEY` stays on the default project. It does not see the others. |
+| `RAG_ALLOW_NO_AUTH=true` and no keys | Open, and limited to the default project. |
+
+Collection names are unique inside a project. Two projects can both have a collection named `kb`. A key that does not own a collection gets `404`, the same as a missing name.
+
+Keys must be unique. A secret cannot contain a comma. In `RAG_API_KEYS` the project name is lowercase and the first `:` separates it from the secret.
+
+## Endpoints
+
+### `GET /health/live`
+
+Process is up.
+
+```json
+{"status": "ok"}
+```
+
+### `GET /health/ready`
+
+`200` when the database, the embedder, and (if enabled) the reranker are ready. `503` otherwise. Body:
+
+| Field | Meaning |
+|---|---|
+| `status` | `ok` or `not_ready` |
+| `database` | `ok` or `error: <type>` |
+| `embedder` | `ok` or `not ready: <reason>` |
+| `provider` | `local` or `api` |
+| `model` | Embedding model id |
+| `reranker` | `off`, `ok`, or `not ready: <reason>` |
+| `reranker_model` | Model id, or `null` when the reranker is off |
+
+### `GET /version`
+
+No key. `{"version": "1.0.0", "api": "1"}`.
+
+### `POST /collections`
+
+Create a collection in the caller's project. `201` with a collection object.
+
+```json
+{"name": "clinic", "fts_language": "english"}
+```
+
+`name` is 1–64 characters: letters, digits, `_`, `.`, `-`, and must start with a letter or digit. `fts_language` is optional (default `FTS_LANGUAGE`) and must be a PostgreSQL text-search config name such as `simple`, `english`, or `spanish`.
+
+`409` if that name already exists in this project. `422` if the name or the text-search config is invalid.
+
+Collection object:
+
+| Field | Meaning |
+|---|---|
+| `name` | Collection name |
+| `embedding_model` | Model id stored with the collection |
+| `embedding_dim` | Vector size |
+| `fts_language` | Text-search config |
+| `document_count` | Documents in the collection |
+| `chunk_count` | Chunks in the collection |
+| `created_at` | Timestamp, or `null` in the in-memory test double |
+
+### `GET /collections`
+
+Array of collection objects in the caller's project, ordered by name.
+
+### `GET /collections/{name}`
+
+One collection object. `404` if this project has no collection of that name.
+
+### `DELETE /collections/{name}`
+
+`204` on success. Deletes the documents and chunks with it. `404` if it is not in this project.
+
+### `POST /collections/{name}/documents`
+
+Multipart form, field name `files`, one or more PDF, DOCX, TXT, or Markdown files. `200` with one result per file. A bad file does not fail the whole request.
+
+```json
+{
+  "collection": "clinic",
+  "results": [
+    {
+      "filename": "hours.md",
+      "status": "created",
+      "document_id": "…",
+      "chunk_count": 3,
+      "timings_ms": {"parse": 1.0, "chunk": 1.0, "embed": 20.0, "store": 2.0, "total": 24.0},
+      "error": null,
+      "error_status": null
+    }
+  ]
+}
+```
+
+`status` is `created`, `replaced` (same filename, new content), `duplicate` (same bytes already stored), or `error`.
+
+| `error_status` | When |
+|---|---|
+| `413` | File is larger than `MAX_UPLOAD_MB` |
+| `415` | File type is not supported |
+| `422` | The file parsed to no text |
+
+`404` if the collection is not in this project. `409` if the collection was built with a different embedding model than the one this process is running. `503` if the embedder is not ready. `502` if the remote embedding API fails.
+
+### `GET /collections/{name}/documents`
+
+Array of documents, ordered by filename.
+
+| Field | Meaning |
+|---|---|
+| `id` | Document UUID |
+| `filename` | Original filename |
+| `content_type` | As uploaded, or `null` |
+| `size_bytes` | Byte size |
+| `chunk_count` | Chunks stored for this file |
+| `title` | Title taken from the file, or `null` |
+| `created_at` | Timestamp |
+
+`404` if the collection is not in this project.
+
+### `DELETE /collections/{name}/documents/{document_id}`
+
+`204` on success. `404` if the document is not in that collection, or the collection is not in this project.
+
+### `POST /search`
+
+```json
+{"query": "opening hours", "collection": "clinic", "top_k": 3, "hybrid": true}
+```
+
+| Field | Meaning |
+|---|---|
+| `query` | 1–2000 characters |
+| `collection` | Name in the caller's project |
+| `top_k` | Optional. Default `DEFAULT_TOP_K`. Must be ≤ `MAX_TOP_K` |
+| `hybrid` | Optional. Default `HYBRID_ENABLED`. `false` is vector search only |
+
+`200`:
+
+```json
+{
+  "collection": "clinic",
+  "query": "opening hours",
+  "mode": "hybrid",
+  "hits": [
+    {
+      "chunk_id": 5,
+      "document_id": "…",
+      "filename": "hours.md",
+      "section": "Hours",
+      "page": null,
+      "text": "…",
+      "score": 0.0328,
+      "ranks": {"vector": 1, "keyword": 1}
+    }
+  ],
+  "timings_ms": {
+    "embed": 28.0,
+    "vector_search": 1.4,
+    "keyword_search": 1.1,
+    "fusion": 0.0,
+    "rerank": null,
+    "total": 30.5
+  }
+}
+```
+
+`mode` is `hybrid` or `vector`. `section` is a heading, or `page N` for a PDF page without an outline. `score` is the RRF score in hybrid mode and cosine similarity in vector mode. `ranks` is the 1-based rank from each retriever. `rerank` in `timings_ms` is `null` when the reranker is off.
+
+`404` if the collection is not in this project. `422` if `query` or `top_k` is invalid. `409`, `503`, and `502` are the same cases as upload.

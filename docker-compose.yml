@@ -1,0 +1,81 @@
+# Quick start:
+#   cp .env.example .env     (set POSTGRES_PASSWORD and RAG_API_KEY)
+#   docker compose up -d     (first start downloads BGE-M3, ~590 MB, into the "models" volume)
+#   open http://127.0.0.1:8080/docs
+# Offline / air-gapped: set ALLOW_DOWNLOAD=false and download once beforehand with
+#   docker compose --profile setup run --rm rag-prefetch
+name: ragferret
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: rag
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ragferret:
+    build:
+      context: .
+      target: runtime
+    image: ${RAG_IMAGE:-ghcr.io/razajahangir/ragferret:1}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://rag:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/rag
+    volumes:
+      - models:/models
+    ports:
+      - "127.0.0.1:${RAG_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal, public]
+
+  rag-prefetch:
+    image: ${RAG_IMAGE:-ghcr.io/razajahangir/ragferret:1}
+    build:
+      context: .
+      target: runtime
+    profiles: [setup]
+    command: ["python", "-m", "rag_service", "prefetch"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - models:/models
+    networks: [public]
+
+  tests:
+    build:
+      context: .
+      target: test
+    profiles: [test]
+    environment:
+      RAG_TEST_DATABASE_URL: postgresql://rag:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/rag_test
+    volumes:
+      - models:/models:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+
+networks:
+  internal:
+    internal: true   # db <-> ragferret only; no internet
+  public:            # publishes the API on 127.0.0.1; lets the model download reach Hugging Face
+
+volumes:
+  models:
+  db-data:

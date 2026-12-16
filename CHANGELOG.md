@@ -1,0 +1,14 @@
+# Changelog
+
+RagFerret uses [semantic versioning](https://semver.org). The HTTP API's major version is the first number of the release (`1` in `1.0.0`) and the `api` field of `GET /version`.
+
+A breaking change to a request, a response, or an authentication rule needs a new major version: `2.0.0`, git tag `v2.0.0`, and image tags `ghcr.io/razajahangir/ragferret:2.0.0` and `:2`. Adding a field or an endpoint can stay on the same major version.
+
+## 1.0.0 — 2026-12-16
+
+First stable release.
+
+- Upload, list, and delete collections and documents, and hybrid search, as documented in [docs/api.md](docs/api.md).
+- `GET /version` returns `{"version": "1.0.0", "api": "1"}` and does not require a key.
+- `RAG_API_KEY` is one key for the default project. Existing collections stay in that project.
+- `RAG_API_KEYS` adds more keys. Each key is limited to its own project, so one server can hold several projects. The same collection name can exist in each.
