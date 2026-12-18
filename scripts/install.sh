@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# RagFerret local install: create .env with secrets, start Docker, print dashboard URL.
+# RagFerret local install: create .env with secrets, start Docker, wait until search works.
+#
+#   ./scripts/install.sh            pull the published image and start
+#   ./scripts/install.sh --build    build the image from this checkout instead
+#
+# Safe to re-run: existing secrets in .env are kept.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -61,7 +66,19 @@ is_blank() {
 
 need_docker() {
   have docker || die "docker is required (https://docs.docker.com/get-docker/)"
-  docker compose version >/dev/null 2>&1 || die "docker compose is required"
+  docker compose version >/dev/null 2>&1 || die "docker compose is required (install the Compose plugin)"
+  docker info >/dev/null 2>&1 || die "cannot talk to Docker. Is it running? On Linux, is your user in the docker group?"
+  have curl || die "curl is required"
+}
+
+usage() {
+  say "usage: $0 [--build]" \
+      "  --build   build the image from this checkout instead of pulling it"
+}
+
+# Field from the /health/ready JSON, e.g. json_field embedder
+json_field() {
+  sed -n 's/.*"'"$1"'":"\([^"]*\)".*/\1/p'
 }
 
 print_banner() {
@@ -72,13 +89,22 @@ print_banner() {
 }
 
 main() {
+  local build=0
+  case "${1:-}" in
+    "") ;;
+    --build) build=1 ;;
+    --no-build) build=0 ;;  # old flag, now the default
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; die "unknown option: $1" ;;
+  esac
+
   print_banner
   need_docker
   [[ -f "$EXAMPLE" ]] || die "missing .env.example — run from the RagFerret repo"
   [[ -f "$ROOT/docker-compose.yml" ]] || die "missing docker-compose.yml"
 
   if [[ ! -f "$ENV_FILE" ]]; then
-    cp "$EXAMPLE" "$ENV_FILE"
+    (umask 077 && cp "$EXAMPLE" "$ENV_FILE")
     say "Created $ENV_FILE from .env.example"
   else
     say "Using existing $ENV_FILE"
@@ -99,6 +125,8 @@ main() {
     env_set POSTGRES_PASSWORD "$pg_pass"
     regenerated_pg=1
   fi
+
+  chmod 600 "$ENV_FILE" 2>/dev/null || true
 
   port="$(env_get RAG_PORT)"
   if is_blank "$port"; then
@@ -134,35 +162,67 @@ main() {
   say "  Then: docker compose up -d   (restart picks up .env changes)"
   say ""
 
-  local build=1
-  if [[ "${1:-}" == "--no-build" ]]; then
-    build=0
-  fi
-
-  say "Starting stack (first run downloads BGE-M3 ~590 MB into the models volume)…"
   if [[ "$build" -eq 1 ]]; then
+    say "Building the image from this checkout (a few minutes the first time)…"
     "${COMPOSE[@]}" up -d --build
   else
-    "${COMPOSE[@]}" up -d
+    say "Pulling the published image…"
+    if "${COMPOSE[@]}" pull db ragferret; then
+      "${COMPOSE[@]}" up -d --no-build
+    else
+      say "Pull failed. Building the image from this checkout instead…"
+      "${COMPOSE[@]}" up -d --build
+    fi
   fi
 
   say ""
-  say "Waiting for API…"
-  local i ready=0
-  for i in $(seq 1 60); do
+  say "Waiting for the API…"
+  local i live=0
+  for i in $(seq 1 90); do
     if curl -sf "http://127.0.0.1:${port}/health/live" >/dev/null 2>&1; then
-      ready=1
+      live=1
       break
     fi
     sleep 1
   done
-  if [[ "$ready" -ne 1 ]]; then
-    say "warning: /health/live not up yet — check: docker compose logs -f ragferret" >&2
+  if [[ "$live" -ne 1 ]]; then
+    say "" "error: the API did not start on 127.0.0.1:${port}." \
+        "  See why:  docker compose logs --tail 50 ragferret" \
+        "  Port taken? Set RAG_PORT=8081 in .env and run this script again." >&2
+    exit 1
   fi
 
+  # The embedding model (~590 MB) downloads in the background on the first start.
+  say "Waiting for the embedding model (the first start downloads ~590 MB)…"
+  local body status embedder last="" ready=0 waited=0 limit=1200
+  while [[ "$waited" -lt "$limit" ]]; do
+    body="$(curl -s "http://127.0.0.1:${port}/health/ready" 2>/dev/null || true)"
+    status="$(printf '%s' "$body" | json_field status)"
+    if [[ "$status" == "ok" ]]; then
+      ready=1
+      break
+    fi
+    embedder="$(printf '%s' "$body" | json_field embedder)"
+    if [[ -n "$embedder" && "$embedder" != "$last" ]]; then
+      say "  embedder: $embedder"
+      last="$embedder"
+    elif (( waited > 0 && waited % 30 == 0 )); then
+      say "  still waiting (${waited}s)…"
+    fi
+    sleep 5
+    waited=$((waited + 5))
+  done
+
   say ""
-  say "Ready"
-  say "-----"
+  if [[ "$ready" -eq 1 ]]; then
+    say "Ready" "-----"
+  else
+    say "Started, but not ready yet" "--------------------------" \
+        "  The model is still loading. The dashboard opens now; search works once" \
+        "  http://127.0.0.1:${port}/health/ready says \"ok\"." \
+        "  Follow it:  docker compose logs -f ragferret"
+    say ""
+  fi
   say "  Dashboard   $dash"
   say "  OpenAPI     $docs"
   say "  Bind        127.0.0.1:$port only (not on the LAN)"
@@ -171,8 +231,8 @@ main() {
   say "  2. Paste the API key above"
   say "  3. Create a collection, upload docs, search"
   say ""
-  say "  Tip: keep .env out of git. Rotate the key anytime by editing RAG_API_KEY"
-  say "  and restarting. Re-run this script safely — existing secrets are kept."
+  say "  Keep .env out of git. Rotate the key by editing RAG_API_KEY, then run"
+  say "  docker compose up -d. Re-running this script keeps existing secrets."
   say ""
 
   # macOS / Linux convenience (ignore failures)
