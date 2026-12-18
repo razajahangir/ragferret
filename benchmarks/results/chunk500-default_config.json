@@ -1,9 +1,9 @@
 {
   "run_name": "chunk500-default",
-  "started_at": "2026-12-16T13:56:48.958904+00:00",
-  "finished_at": "2026-12-16T13:57:04.151714+00:00",
+  "started_at": "2026-12-18T10:24:42.849583+00:00",
+  "finished_at": "2026-12-18T10:25:00.779782+00:00",
   "ragferret_version": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "api": "1"
   },
   "health": {
@@ -22,12 +22,12 @@
     "fts_language": "english",
     "document_count": 16,
     "chunk_count": 97,
-    "created_at": "2026-12-16T13:56:49.010854Z"
+    "created_at": "2026-12-18T10:24:44.126186Z"
   },
   "llm_evals": {
     "repo": "https://github.com/razajahangir/llm-evals.git",
-    "source": "local",
-    "path": "/tmp/llm-evals",
+    "source": "cloned",
+    "path": "/home/raza-jahangir/Projects/ragferret/.cache/llm-evals",
     "commit": "ef8b397118f7c524fffc5ee64a8d698cab0d75dc"
   },
   "observed": {

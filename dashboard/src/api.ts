@@ -115,6 +115,12 @@ export type BenchmarkRun = {
     retrieval_ok_rate?: number | null;
     doc_hit_rate?: number | null;
     passage_hit_rate?: number | null;
+    recall_at_k?: number | null;
+    precision_at_k?: number | null;
+    mrr?: number | null;
+    passage_recall_at_k?: number | null;
+    passage_precision_at_k?: number | null;
+    passage_mrr?: number | null;
     latency_ms_median?: number | null;
     latency_ms_p95?: number | null;
     sheets?: Array<Record<string, unknown>>;

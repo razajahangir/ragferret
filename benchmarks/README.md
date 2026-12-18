@@ -1,8 +1,8 @@
 # How to run llm-evals retrieval benchmarks
 
-Published numbers, settings, and terminology: **[RESULTS.md](RESULTS.md)**.
+Published numbers, the baseline, and terminology: **[../EVALS.md](../EVALS.md)**.
 
-This harness scores **retrieval** against [llm-evals](https://github.com/razajahangir/llm-evals) (`doc_hit`, `passage_hit`, `retrieval_ok`). It does not generate answers.
+This harness scores **retrieval** against [llm-evals](https://github.com/razajahangir/llm-evals) (`doc_hit`, `passage_hit`, `retrieval_ok`, plus recall@k, precision@k, and MRR). It does not generate answers.
 
 ## Metrics
 
@@ -11,6 +11,14 @@ This harness scores **retrieval** against [llm-evals](https://github.com/razajah
 | `doc_hit` | Every basename in `source_docs` (split on `\|`) appears in retrieved hit filenames |
 | `passage_hit` | Every `gold_passage` segment (split on `@@`) is a whitespace-normalized substring of some hit `text` |
 | `retrieval_ok` | Every check that applies (`doc_hit` / `passage_hit`) is yes |
+| `recall_at_k` | Unique gold filenames found in the hit list, divided by the number of gold filenames |
+| `precision_at_k` | Hits whose filename basename is a gold doc, divided by the number of hits |
+| `mrr` | `1 / rank` of the first gold-doc hit (rank 1 is the first hit), else `0` |
+| `passage_recall_at_k` | Gold passage segments found inside any one hit, divided by the number of segments |
+| `passage_precision_at_k` | Hits that contain at least one gold segment, divided by the number of hits |
+| `passage_mrr` | `1 / rank` of the first hit that contains a gold segment, else `0` |
+
+`k` is the hit list actually returned for that question. Several chunks from one gold file each count toward precision and can set MRR. Scores are macro-averaged over graded questions that have that gold label. A question with no `source_docs` leaves the document scores empty; a question with no `gold_passage` leaves the passage scores empty. A miss is `0` and stays in the mean. `doc_hit` stays the strict case where document recall@k is 1.
 
 Every question in the kit is searched (266 today). Rows without `source_docs` or `gold_passage` (~42: mostly B01 abstain and C01/C04 injection/scope) are latency-only and excluded from pass-rate denominators. Multi-turn sheet `D01` is queried as standalone questions — RagFerret has no chat history.
 
@@ -62,16 +70,16 @@ uv run python scripts/benchmark_llm_evals.py --limit 5 --sheets A01_direct_looku
 
 | File | Contents |
 |---|---|
-| `<run>_results.csv` | One row per question: hits, ranks, timings, doc/passage/retrieval flags |
+| `<run>_results.csv` | One row per question: hits, ranks, timings, doc/passage/retrieval flags, and per-question recall@k, precision@k, and MRR |
 | `<run>_config.json` | Full provenance: versions, health, collection counts, declared server settings, search knobs |
-| `<run>_scorecard.md` | Per-sheet rates, latency median/p95, and a config summary |
+| `<run>_scorecard.md` | Per-sheet rates, ranking means, latency median/p95, and a config summary |
 
 ### Config provenance
 
 Pass `--from-env` with the same `.env` you used to start the server so every scorecard records:
 
 - Embedding model name (e.g. `BAAI/bge-m3`): provider, dim, local ONNX file, token counter
-- Chunking: `sentence_packer`, `CHUNK_TOKENS`, `CHUNK_OVERLAP_RATIO`, parser, FTS language
+- Chunking: `CHUNK_STRATEGY` (`sentence_packer` by default), `CHUNK_TOKENS`, `CHUNK_OVERLAP_RATIO`, parser, FTS language
 - Search: hybrid, `top_k`, `CANDIDATES_K`, `RRF_K`, `DEDUP_NEAR_CHUNKS`
 - Reranker: on/off, model, candidates, min score / min keep
 - Corpus: llm-evals commit, collection document/chunk counts

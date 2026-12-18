@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rag_service.app import Components, create_app
+from rag_service.chunking.hierarchical import HierarchicalChunker
 from rag_service.chunking.sentence_packer import SentencePackingChunker
 from rag_service.chunking.tokens import ApproxTokenCounter
 from rag_service.config import Settings
@@ -29,6 +30,7 @@ def test_public_settings_hides_secrets():
     assert "emb-secret" not in blob
     assert pub["readonly"]["has_api_key"] is True
     assert "chunk_tokens" in pub["tunable"]
+    assert pub["tunable"]["chunk_strategy"] == "sentence_packer"
     assert pub["chunk_strategy"] == "sentence_packer"
 
 
@@ -39,6 +41,21 @@ def test_apply_settings_patch_chunk_tokens(tmp_path):
     assert new.chunk_tokens == 500
     assert new.hybrid_enabled is False
     assert overrides["chunk_tokens"] == 500
+
+
+def test_patch_chunk_strategy(tmp_path):
+    client, _, _ = make_client(model_dir=tmp_path)
+    with client:
+        r = client.patch("/settings", json={"chunk_strategy": "hierarchical"})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["chunk_strategy"] == "hierarchical"
+        assert body["tunable"]["chunk_strategy"] == "hierarchical"
+        assert isinstance(client.app.state.components.ingestor.chunker, HierarchicalChunker)
+        assert client.get("/settings").json()["chunk_strategy"] == "hierarchical"
+
+        r = client.patch("/settings", json={"chunk_strategy": "semantic"})
+        assert r.status_code == 422
 
 
 def test_get_and_patch_settings(tmp_path):
@@ -177,7 +194,14 @@ def test_benchmark_busy_and_list(tmp_path):
     client, _, _ = make_client(model_dir=tmp_path)
     with client:
         assert client.get("/benchmarks/baselines").status_code == 200
-        assert client.get("/benchmarks/baselines").json()[0]["profile"] == "default"
+        baseline = client.get("/benchmarks/baselines").json()[0]
+        assert baseline["profile"] == "default"
+        assert baseline["recall_at_k"] == 0.953
+        assert baseline["precision_at_k"] == 0.444
+        assert baseline["mrr"] == 0.808
+        assert baseline["passage_recall_at_k"] == 0.905
+        assert baseline["passage_mrr"] == 0.749
+        assert baseline["latency_ms_median"] == 44.6
         assert client.get("/benchmarks/runs").status_code == 200
         # Start with limit=1 would download corpus — skip full run; only check conflict wiring via manager
         mgr = client.app.state.benchmarks

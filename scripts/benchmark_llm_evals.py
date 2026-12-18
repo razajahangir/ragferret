@@ -31,6 +31,12 @@ from typing import Any
 
 import httpx
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from rag_service.benchmarks.scoring import RANK_FIELDS, rank_metrics, ranking_means
+
 LLM_EVALS_REPO = "https://github.com/razajahangir/llm-evals.git"
 DEFAULT_CACHE = Path(".cache/llm-evals")
 CORPUS_SUBDIRS = ("corpus/core", "corpus/extended")
@@ -63,6 +69,7 @@ DEFAULT_DECLARED: dict[str, Any] = {
 ENV_KEY_MAP = {
     "PARSER_BACKEND": "parser_backend",
     "TOKEN_COUNTER": "token_counter",
+    "CHUNK_STRATEGY": "chunk_strategy",
     "CHUNK_TOKENS": ("chunk_tokens", int),
     "CHUNK_OVERLAP_RATIO": ("chunk_overlap_ratio", float),
     "CANDIDATES_K": ("candidates_k", int),
@@ -125,6 +132,12 @@ class GradedRow:
     timings_ms: str
     latency_ms: float | None
     error: str = ""
+    recall_at_k: float | None = None
+    precision_at_k: float | None = None
+    mrr: float | None = None
+    passage_recall_at_k: float | None = None
+    passage_precision_at_k: float | None = None
+    passage_mrr: float | None = None
 
 
 @dataclass
@@ -405,6 +418,7 @@ def grade_question(
     scores = ";".join(f"{h.get('score')}" for h in hits)
     ranks = ";".join(json.dumps(h.get("ranks") or {}, separators=(",", ":")) for h in hits)
     timings = json.dumps((search or {}).get("timings_ms") or {}, separators=(",", ":"))
+    metrics = rank_metrics(q.source_docs, q.gold_passages, filenames, texts)
 
     return GradedRow(
         id=q.id,
@@ -430,6 +444,12 @@ def grade_question(
         timings_ms=timings,
         latency_ms=latency_ms,
         error=error,
+        recall_at_k=metrics["recall_at_k"],
+        precision_at_k=metrics["precision_at_k"],
+        mrr=metrics["mrr"],
+        passage_recall_at_k=metrics["passage_recall_at_k"],
+        passage_precision_at_k=metrics["passage_precision_at_k"],
+        passage_mrr=metrics["passage_mrr"],
     )
 
 
@@ -457,6 +477,7 @@ def sheet_stats(rows: list[GradedRow]) -> list[dict[str, Any]]:
                 "doc_hit_rate": _field_rate(graded, "doc_hit"),
                 "passage_hit_rate": _field_rate(graded, "passage_hit"),
                 "retrieval_ok_rate": _field_rate(graded, "retrieval_ok"),
+                **ranking_means(graded),
                 "latency_ms_median": statistics.median(latencies) if latencies else None,
                 "latency_ms_p95": percentile(latencies, 95),
             }
@@ -476,12 +497,24 @@ def fmt_ms(v: float | None) -> str:
     return f"{v:.1f}"
 
 
+def fmt_rank(v: float | None) -> str:
+    if v is None:
+        return "—"
+    return f"{v:.3f}"
+
+
+def _rank_row(label: str, row: dict[str, Any]) -> str:
+    cells = " | ".join(fmt_rank(row.get(name)) for name in RANK_FIELDS)
+    return f"| {label} | {cells} |"
+
+
 def write_results_csv(path: Path, rows: list[GradedRow]) -> None:
     fields = [
         "id", "sheet", "category", "difficulty", "conversation_id", "turn", "question",
         "answerable", "expected_behavior", "source_docs", "gold_passage", "graded",
         "doc_hit", "passage_hit", "retrieval_ok", "retrieved_docs", "hit_count", "mode",
         "scores", "ranks", "timings_ms", "latency_ms", "error",
+        *RANK_FIELDS,
     ]
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -612,6 +645,24 @@ def write_scorecard(path: Path, cfg: RunConfig, rows: list[GradedRow], stats: li
             f"{fmt_ms(s['latency_ms_median'])} | {fmt_ms(s['latency_ms_p95'])} |"
         )
         lines.append(sheet_row)
+    lines += [
+        "",
+        "## Ranking",
+        "",
+        (
+            "Macro-average over graded questions that have that gold label. "
+            "`k` is the hit list returned for the question. "
+            "A document hit counts when its filename basename is in `source_docs`. "
+            "A passage hit counts when the hit text contains a whitespace-normalized gold segment. "
+            "A miss is 0."
+        ),
+        "",
+        "| Sheet | recall@k | precision@k | MRR | passage recall@k | passage precision@k | passage MRR |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+        _rank_row("overall", ranking_means(graded)),
+    ]
+    for s in stats:
+        lines.append(_rank_row(s["sheet"], s))
     lines.append("")
     path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -636,6 +687,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=None, help="Only first N questions (smoke tests)")
     p.add_argument("--sheets", default=None, help="Comma-separated sheet stems to include (e.g. A01_direct_lookup)")
     # Declared server knobs (override --from-env / defaults)
+    p.add_argument("--chunk-strategy",
+                   choices=["sentence_packer", "paragraph_packer", "recursive", "hierarchical"],
+                   default=None)
     p.add_argument("--chunk-tokens", type=int, default=None)
     p.add_argument("--chunk-overlap-ratio", type=float, default=None)
     p.add_argument("--token-counter", choices=["approx", "model"], default=None)
@@ -659,6 +713,7 @@ def apply_cli_overrides(declared: dict[str, Any], args: argparse.Namespace) -> N
         "embedding_model": args.embedding_model,
         "embedding_provider": args.embedding_provider,
         "embedding_dim": args.embedding_dim,
+        "chunk_strategy": args.chunk_strategy,
         "chunk_tokens": args.chunk_tokens,
         "chunk_overlap_ratio": args.chunk_overlap_ratio,
         "token_counter": args.token_counter,

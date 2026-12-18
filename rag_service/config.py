@@ -18,6 +18,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 _PROJECT = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")
 
+ChunkStrategy = Literal["sentence_packer", "paragraph_packer", "recursive", "hierarchical"]
+
 
 @dataclass(frozen=True)
 class ApiPrincipal:
@@ -72,6 +74,7 @@ class Settings(BaseSettings):
     # ---------- Parsing & chunking ----------
     parser_backend: Literal["basic"] = "basic"
     token_counter: Literal["approx", "model"] = "approx"  # "model" = BGE-M3 tokenizer (local mode only)
+    chunk_strategy: ChunkStrategy = "sentence_packer"
     chunk_tokens: int = Field(default=300, ge=50, le=8192)
     chunk_overlap_ratio: float = Field(default=0.3, ge=0, lt=0.9)
 

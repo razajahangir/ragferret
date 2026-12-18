@@ -4,8 +4,18 @@ from __future__ import annotations
 
 from ..config import Settings
 from .base import Chunker, TokenCounter
+from .hierarchical import HierarchicalChunker
+from .paragraph_packer import ParagraphPackingChunker
+from .recursive import RecursiveChunker
 from .sentence_packer import SentencePackingChunker
 from .tokens import ApproxTokenCounter
+
+_STRATEGIES: dict[str, type[Chunker]] = {
+    "sentence_packer": SentencePackingChunker,
+    "paragraph_packer": ParagraphPackingChunker,
+    "recursive": RecursiveChunker,
+    "hierarchical": HierarchicalChunker,
+}
 
 
 class _ModelTokenCounter:
@@ -27,5 +37,6 @@ def create_token_counter(settings: Settings, embedder=None) -> TokenCounter:
 
 
 def create_chunker(settings: Settings, embedder=None) -> Chunker:
-    return SentencePackingChunker(create_token_counter(settings, embedder), chunk_tokens=settings.chunk_tokens,
-                                  overlap_ratio=settings.chunk_overlap_ratio)
+    cls = _STRATEGIES[settings.chunk_strategy]
+    return cls(create_token_counter(settings, embedder), chunk_tokens=settings.chunk_tokens,
+               overlap_ratio=settings.chunk_overlap_ratio)

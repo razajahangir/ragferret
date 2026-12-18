@@ -8,6 +8,12 @@ type Baseline = {
   retrieval_ok: number;
   doc_hit: number;
   passage_hit: number;
+  recall_at_k: number;
+  precision_at_k: number;
+  mrr: number;
+  passage_recall_at_k: number;
+  passage_precision_at_k: number;
+  passage_mrr: number;
   latency_ms_median: number;
   latency_ms_p95: number;
 };
@@ -15,6 +21,11 @@ type Baseline = {
 function pct(v: number | null | undefined) {
   if (v == null) return "—";
   return `${(100 * v).toFixed(1)}%`;
+}
+
+function rank(v: number | null | undefined) {
+  if (v == null) return "—";
+  return v.toFixed(3);
 }
 
 export default function Benchmarks() {
@@ -114,6 +125,12 @@ export default function Benchmarks() {
             <th>retrieval_ok</th>
             <th>doc_hit</th>
             <th>passage_hit</th>
+            <th>recall@k</th>
+            <th>precision@k</th>
+            <th>MRR</th>
+            <th>p-recall@k</th>
+            <th>p-prec@k</th>
+            <th>p-MRR</th>
             <th>lat med</th>
             <th>lat p95</th>
           </tr>
@@ -127,6 +144,12 @@ export default function Benchmarks() {
               <td>{pct(b.retrieval_ok)}</td>
               <td>{pct(b.doc_hit)}</td>
               <td>{pct(b.passage_hit)}</td>
+              <td>{rank(b.recall_at_k)}</td>
+              <td>{rank(b.precision_at_k)}</td>
+              <td>{rank(b.mrr)}</td>
+              <td>{rank(b.passage_recall_at_k)}</td>
+              <td>{rank(b.passage_precision_at_k)}</td>
+              <td>{rank(b.passage_mrr)}</td>
               <td>{b.latency_ms_median} ms</td>
               <td>{b.latency_ms_p95} ms</td>
             </tr>
@@ -198,6 +221,30 @@ export default function Benchmarks() {
                 <tr>
                   <td>passage_hit</td>
                   <td>{pct(active.summary.passage_hit_rate)}</td>
+                </tr>
+                <tr>
+                  <td>recall@k</td>
+                  <td>{rank(active.summary.recall_at_k)}</td>
+                </tr>
+                <tr>
+                  <td>precision@k</td>
+                  <td>{rank(active.summary.precision_at_k)}</td>
+                </tr>
+                <tr>
+                  <td>MRR</td>
+                  <td>{rank(active.summary.mrr)}</td>
+                </tr>
+                <tr>
+                  <td>passage recall@k</td>
+                  <td>{rank(active.summary.passage_recall_at_k)}</td>
+                </tr>
+                <tr>
+                  <td>passage precision@k</td>
+                  <td>{rank(active.summary.passage_precision_at_k)}</td>
+                </tr>
+                <tr>
+                  <td>passage MRR</td>
+                  <td>{rank(active.summary.passage_mrr)}</td>
                 </tr>
                 <tr>
                   <td>latency median</td>

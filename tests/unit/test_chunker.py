@@ -2,9 +2,16 @@ from itertools import pairwise
 
 import pytest
 
+from pydantic import ValidationError
+
+from rag_service.chunking.factory import create_chunker
+from rag_service.chunking.hierarchical import HierarchicalChunker
+from rag_service.chunking.paragraph_packer import ParagraphPackingChunker
+from rag_service.chunking.recursive import RecursiveChunker
 from rag_service.chunking.sentence_packer import SentencePackingChunker, pack_windows
 from rag_service.chunking.sentences import split_sentences
 from rag_service.chunking.tokens import ApproxTokenCounter
+from rag_service.config import Settings
 from rag_service.parsing.base import ParsedDocument, Section
 
 
@@ -110,6 +117,82 @@ def test_paragraph_breaks_are_kept_inside_chunks():
 def test_invalid_settings():
     with pytest.raises(ValueError):
         SentencePackingChunker(WordCounter(), chunk_tokens=100, overlap_ratio=1.0)
+
+
+def test_hierarchical_merges_siblings_and_keeps_pages_apart():
+    doc = ParsedDocument(sections=[
+        Section(text="Uno dos.", heading="Precios > Adultos"),
+        Section(text="Tres cuatro.", heading="Precios > Ninos"),
+        Section(text="Cinco seis.", heading="Horario > Verano"),
+        Section(text="Pagina dos.", heading="Precios > Adultos", page=2),
+    ])
+    chunks = HierarchicalChunker(WordCounter(), chunk_tokens=50, overlap_ratio=0).chunk(doc)
+    assert [(c.heading, c.page) for c in chunks] == [
+        ("Precios", None),
+        ("Horario > Verano", None),
+        ("Precios > Adultos", 2),
+    ]
+    assert chunks[0].text == "Adultos\nUno dos.\n\nNinos\nTres cuatro."
+    assert chunks[1].text == "Cinco seis."
+    assert chunks[2].text == "Pagina dos."
+    assert chunks[0].token_count <= 50
+
+
+def test_hierarchical_sentence_splits_an_oversized_section():
+    doc = ParsedDocument(sections=[
+        Section(text=" ".join(sentence(i, 10) for i in range(6)), heading="Precios > Adultos"),
+    ])
+    chunks = HierarchicalChunker(WordCounter(), chunk_tokens=30, overlap_ratio=0).chunk(doc)
+    assert len(chunks) > 1
+    assert all(c.heading == "Precios > Adultos" for c in chunks)
+    assert all(c.token_count <= 30 for c in chunks)
+    covered = {s for c in chunks for s in split_sentences(c.text)}
+    assert covered == set(split_sentences(doc.sections[0].text))
+
+
+def test_paragraph_packer_keeps_a_paragraph_and_splits_a_long_one():
+    short = ParsedDocument(sections=[Section(
+        text="Uno dos tres. Cuatro cinco seis.\n\nSiete ocho nueve.",
+    )])
+    [chunk] = ParagraphPackingChunker(WordCounter(), chunk_tokens=100, overlap_ratio=0).chunk(short)
+    assert chunk.text == "Uno dos tres. Cuatro cinco seis.\nSiete ocho nueve."
+
+    long = ParsedDocument(sections=[Section(text=" ".join(sentence(i, 10) for i in range(5)))])
+    chunks = ParagraphPackingChunker(WordCounter(), chunk_tokens=25, overlap_ratio=0).chunk(long)
+    assert [len(split_sentences(c.text)) for c in chunks] == [2, 2, 1]
+    assert all(c.token_count <= 25 for c in chunks)
+
+
+def test_recursive_splits_on_blank_lines_before_sentences_and_overlaps():
+    doc = ParsedDocument(sections=[Section(text="Alpha beta.\n\nGamma delta epsilon.")])
+    chunks = RecursiveChunker(WordCounter(), chunk_tokens=4, overlap_ratio=0).chunk(doc)
+    assert [c.text for c in chunks] == ["Alpha beta.", "Gamma delta epsilon."]
+
+    paras = "\n\n".join(" ".join(["palabra"] * 10) for _ in range(4))
+    overlapped = RecursiveChunker(WordCounter(), chunk_tokens=30, overlap_ratio=0.4).chunk(
+        ParsedDocument(sections=[Section(text=paras)]),
+    )
+    assert len(overlapped) == 2
+    assert all(c.token_count <= 30 for c in overlapped)
+    first, second = overlapped
+    assert first.text.count("palabra") == 30
+    assert second.text.startswith(first.text.split("\n")[-1])
+
+
+def test_factory_dispatches_each_strategy():
+    for name, cls in (
+        ("sentence_packer", SentencePackingChunker),
+        ("paragraph_packer", ParagraphPackingChunker),
+        ("recursive", RecursiveChunker),
+        ("hierarchical", HierarchicalChunker),
+    ):
+        chunker = create_chunker(Settings(chunk_strategy=name))
+        assert isinstance(chunker, cls)
+
+
+def test_unknown_strategy_fails_validation():
+    with pytest.raises(ValidationError):
+        Settings(chunk_strategy="semantic")
 
 
 def test_approx_counter():

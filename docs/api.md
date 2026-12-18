@@ -196,7 +196,7 @@ Requires the default admin key (`RAG_API_KEY`, or open mode). Project-scoped key
 
 ### `GET /settings`
 
-Tunable settings (no secrets), read-only server fields, embedding presets, and `chunk_strategy` (`sentence_packer`).
+Tunable settings (no secrets), read-only server fields, embedding presets, and `chunk_strategy` (`sentence_packer`, `paragraph_packer`, `recursive`, or `hierarchical`). `chunk_strategy` is also in `tunable`, so `PATCH` can change it. The new strategy applies the next time a file is stored. Uploading the same bytes again is a duplicate and keeps the old chunks.
 
 ### `PATCH /settings`
 
@@ -216,7 +216,7 @@ Bearer auth required; starting a run (`POST /benchmarks/runs`) requires the defa
 
 ### `GET /benchmarks/baselines`
 
-Shipped llm-evals scorecard numbers from [benchmarks/RESULTS.md](../benchmarks/RESULTS.md).
+Shipped llm-evals scorecard numbers from [EVALS.md](../EVALS.md).
 
 ### `GET /benchmarks/runs`
 

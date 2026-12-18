@@ -20,12 +20,9 @@
 
 Upload PDF, Word, Markdown, or text files into collections and retrieve ranked passages over HTTP or from the built-in localhost dashboard. Runs in Docker with PostgreSQL (`pgvector` + full-text search) and local CPU embeddings (`BGE-M3` ONNX, no PyTorch) — or any OpenAI-compatible `/embeddings` API. No LlamaIndex or LangChain.
 
-```
-upload ─► parse (pdf/docx/md/txt) ─► sentence chunker ─► embed ─► PostgreSQL (pgvector + tsvector)
-
-search ─► embed query ─┬─► vector search  (HNSW, cosine) ─┐
-                       └─► keyword search (full text)    ─┴─► RRF fusion ─► [reranker] ─► top_k
-```
+<p align="center">
+  <img src="docs/pipeline.gif" alt="RAGFerret. Ingest goes upload, parse, chunker, embed, PostgreSQL. Search embeds the query, runs vector and keyword search, fuses them with RRF, optionally reranks, and returns top_k." width="1180" />
+</p>
 
 ## Quick start
 
@@ -72,7 +69,25 @@ Then, in the dashboard:
 2. **Documents** — upload a PDF, Word, Markdown, or `.txt` file.
 3. **Search** — ask a question and read the passages that come back.
 
-Settings and Benchmarks are optional. Chunk size changes apply to the **next** upload, not to files already stored.
+Settings and Benchmarks are optional. Chunk size and chunk strategy changes apply the next time a file is stored. Uploading the same bytes again keeps the old chunks. The four chunkers are under [How it works](#how-it-works).
+
+Overview is service health: the database, the embedder, and the reranker.
+
+<p align="center">
+  <img src="docs/dashboard/overview.png" alt="Overview. Status, database, and embedder are ok. The local embedding model is BAAI/bge-m3." width="700" />
+</p>
+
+<p align="center">
+  <img src="docs/dashboard/collections.png" alt="Collections. Create a collection, then see its model, document count, chunk count, and full-text language." width="700" />
+</p>
+
+<p align="center">
+  <img src="docs/dashboard/documents.png" alt="Documents. Pick a collection and upload PDF, Word, Markdown, or text." width="700" />
+</p>
+
+<p align="center">
+  <img src="docs/dashboard/search.png" alt="Search lab. A query, a collection, top_k, hybrid or vector mode, and an optional reranker override." width="700" />
+</p>
 
 ### If something fails
 
@@ -105,12 +120,13 @@ Open `http://127.0.0.1:8080/` (or the port in `RAG_PORT`). Check the API with `c
 ## Features
 
 - **Hybrid search** — [BGE-M3](https://huggingface.co/BAAI/bge-m3) vectors + PostgreSQL full-text search, fused with Reciprocal Rank Fusion (RRF).
+- **Chunking strategies** — `sentence_packer` (the default), `paragraph_packer`, `recursive`, and `hierarchical`. Switch them in the Settings lab or with `CHUNK_STRATEGY`. The new strategy is used the next time a file is stored. What each one does, and how they scored, is below and in [EVALS.md](EVALS.md).
 - **Optional cross-encoder reranker** — local ONNX reranker, toggleable globally or per search request.
 - **pgvector storage** — HNSW index per collection on PostgreSQL 14+.
 - **Built-in localhost dashboard** — same container, bound to `127.0.0.1` only (not exposed on your LAN).
 - **Multi-project API keys** — isolate collections per project on one shared server (`RAG_API_KEYS`).
 - **Offline-capable Docker** — models cache once in `/models`; works without internet afterward.
-- **Retrieval benchmarks** — evaluated on [llm-evals](https://github.com/razajahangir/llm-evals): [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+- **Retrieval benchmarks** — evaluated on [llm-evals](https://github.com/razajahangir/llm-evals). The baseline (`default`: `sentence_packer`, 300 tokens, top_k 5, reranker off, retrieval ok 85.3%) and the chunking-strategy comparison are in [EVALS.md](EVALS.md).
 
 API reference: [docs/api.md](docs/api.md) · Hosting & Caddy HTTPS: [docs/hosting.md](docs/hosting.md) · Security notes: [SECURITY.md](SECURITY.md) · Releases: [CHANGELOG.md](CHANGELOG.md).
 
@@ -286,18 +302,37 @@ project.
 | `.md` | built-in | `#` and setext headings, as a path (`Precios > Adultos`). Front matter, link targets and emphasis are removed; code is kept |
 | `.txt` | built-in | No headings. UTF-8, UTF-16 (BOM) or Windows-1252 |
 
-**Chunking** (`rag_service/chunking/`):
-1. A rule-based Spanish/English sentence splitter. It knows abbreviations (`Sr.`, `Dra.`,
-   `p. ej.`, `e.g.`), initials, decimals, `¿¡`, `«»`, list items, and PDF soft wraps and
-   hyphenation.
-2. Whole sentences are packed up to `CHUNK_TOKENS` (300).
-3. The next chunk repeats the previous chunk's last whole sentences, up to
-   `CHUNK_OVERLAP_RATIO` (30%).
+**Chunking** (`rag_service/chunking/`). `CHUNK_STRATEGY` picks the chunker. The default, and the published baseline, is `sentence_packer`. The Settings lab has the same four names: choose one and Apply. The choice is saved with the other settings.
 
-Rules: a sentence is never cut, and one longer than the limit becomes its own chunk. Chunks never
-cross a section. The section heading is stored as metadata and prepended to the text that is
-embedded and indexed. A new `CHUNK_TOKENS` or overlap applies to the next upload only. Documents
-already stored keep the chunks they were ingested with until you upload them again.
+| Strategy | What it packs |
+|---|---|
+| `sentence_packer` | Whole sentences, and never across a section. This is the baseline. |
+| `paragraph_packer` | Paragraphs and list items. A block over the budget is sentence-packed. |
+| `recursive` | Inside one section: a blank line, then a newline, then a sentence, then whitespace. |
+| `hierarchical` | Consecutive sections that share a parent heading and the same page, while the combined text still fits. A section over the budget is sentence-packed. The stored heading is the shared parent, and each piece keeps its own heading in the text. |
+
+All four share the Spanish/English sentence splitter (abbreviations such as `Sr.`, `Dra.`,
+`p. ej.`, `e.g.`, initials, decimals, `¿¡`, `«»`, list items, and PDF soft wraps) and pack up to
+`CHUNK_TOKENS` (300) with `CHUNK_OVERLAP_RATIO` (30%) of overlap in whole units. A unit longer
+than the limit becomes its own chunk. The section heading is stored as metadata and prepended to
+the text that is embedded and indexed.
+
+A new strategy, chunk size, or overlap does not rewrite files already stored. Uploading the same
+bytes again is a duplicate and keeps the old chunks. Upload new bytes, or delete the file and
+upload it again, to rechunk.
+
+On llm-evals at 500 tokens, `paragraph_packer` and `recursive` built the same 97 chunks as
+`sentence_packer`, and retrieval ok stayed 85.3% (191/224). The sections in that corpus already
+fit in one sentence-packed chunk. `hierarchical` merged sibling sections into 31 chunks. Retrieval
+ok was 94.6% (212/224) and passage hit 94.8%. Document precision was 0.257 and MRR 0.760, against
+0.444 and 0.808 for `sentence_packer`: a larger chunk is more likely to hold the gold passage, and
+the other `top_k` slots more often name a different file. That comparison does not replace the
+baseline. The number to quote is still the `default` profile: `sentence_packer`, 300 tokens,
+retrieval ok 85.3%. Scorecards and how to reproduce a run are in [EVALS.md](EVALS.md).
+
+<p align="center">
+  <img src="docs/dashboard/settings.png" alt="Settings lab. Chunking is 300 tokens, overlap 0.3, approximate token counts. The active strategy is sentence_packer." width="700" />
+</p>
 
 Token counts are estimated (`TOKEN_COUNTER=approx`), so api mode needs no tokenizer. Use
 `TOKEN_COUNTER=model` for exact BGE-M3 counts in local mode.
@@ -338,6 +373,7 @@ if anything is wrong.
 | `ALLOW_DOWNLOAD` | `true` | local mode: download on first use |
 | `LOCAL_MODEL_REPO` / `_REVISION` / `_FILE` | `Xenova/bge-m3` / `main` / `onnx/model_quantized.onnx` | |
 | `EMBED_THREADS`, `EMBED_BATCH_SIZE`, `EMBED_MAX_TOKENS` | `4`, `16`, `512` | |
+| `CHUNK_STRATEGY` | `sentence_packer` | `sentence_packer`, `paragraph_packer`, `recursive`, or `hierarchical` |
 | `CHUNK_TOKENS`, `CHUNK_OVERLAP_RATIO` | `300`, `0.3` | |
 | `TOKEN_COUNTER` | `approx` | `model` = exact (local mode) |
 | `FTS_LANGUAGE` | `simple` | Default text-search config for new collections |
@@ -377,7 +413,11 @@ uvx ruff check .
 
 ### Retrieval evaluation (llm-evals)
 
-RagFerret is scored on **retrieval** (document hit / passage hit / retrieval ok), not answer accuracy. Published profiles and settings: [benchmarks/RESULTS.md](benchmarks/RESULTS.md). How to reproduce: [benchmarks/README.md](benchmarks/README.md).
+RagFerret is scored on retrieval: document hit, passage hit, retrieval ok, plus recall@k, precision@k, and MRR. The baseline to quote is the `default` profile in [EVALS.md](EVALS.md): `sentence_packer`, `CHUNK_TOKENS=300`, hybrid search, `top_k=5`, reranker off, retrieval ok **85.3% (191/224)** on llm-evals. That file also records top_k 10, the reranker, chunk size 500, and the four chunking strategies. How to reproduce a run: [benchmarks/README.md](benchmarks/README.md).
+
+<p align="center">
+  <img src="docs/dashboard/benchmarks.png" alt="Benchmarks page. Shipped baselines: default 85.3% retrieval ok, default-rerank 85.7%, default-topk10 and quality 92.4%." width="700" />
+</p>
 
 ```bash
 uv run python scripts/benchmark_llm_evals.py \

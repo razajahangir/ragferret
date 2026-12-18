@@ -18,6 +18,43 @@ from .base import Chunk, TokenCounter
 from .sentences import iter_sentences
 
 
+def check_chunk_args(chunk_tokens: int, overlap_ratio: float) -> None:
+    if chunk_tokens < 1 or not 0 <= overlap_ratio < 1:
+        raise ValueError("chunk_tokens must be >= 1 and 0 <= overlap_ratio < 1")
+
+
+def heading_budget(counter: TokenCounter, chunk_tokens: int, heading: str | None) -> tuple[str | None, int, int]:
+    """Heading stored on the chunk, its token cost, and the token budget left for body units.
+
+    The heading is embedded with every chunk, so it uses part of the budget (never more than half).
+    """
+    heading = (heading or "").strip() or None
+    heading_tokens = counter.count(heading) if heading else 0
+    budget = max(chunk_tokens - heading_tokens, chunk_tokens // 2)
+    return heading, heading_tokens, budget
+
+
+def pack_units(pairs: list[tuple[str, bool]], counter: TokenCounter, chunk_tokens: int, overlap_ratio: float,
+               heading: str | None, page: int | None, ordinal: int) -> tuple[list[Chunk], int]:
+    """Pack (text, starts_new_block) units with whole-unit overlap. Returns chunks and the next ordinal."""
+    if not pairs:
+        return [], ordinal
+    heading, heading_tokens, budget = heading_budget(counter, chunk_tokens, heading)
+    counts = [counter.count(text) for text, _ in pairs]
+    chunks: list[Chunk] = []
+    for start, end in pack_windows(counts, budget, int(overlap_ratio * budget)):
+        text = ""
+        for idx in range(start, end):
+            piece, new_block = pairs[idx]
+            text = piece if idx == start else f"{text}{chr(10) if new_block else ' '}{piece}"
+        chunks.append(Chunk(
+            ordinal=ordinal, text=text, heading=heading, page=page,
+            token_count=sum(counts[start:end]) + heading_tokens,
+        ))
+        ordinal += 1
+    return chunks, ordinal
+
+
 def pack_windows(token_counts: list[int], budget: int, overlap_budget: int) -> list[tuple[int, int]]:
     """Group consecutive sentences into [start, end) windows. Pure; see the module docstring."""
     n = len(token_counts)
@@ -45,8 +82,7 @@ def pack_windows(token_counts: list[int], budget: int, overlap_budget: int) -> l
 class SentencePackingChunker:
     def __init__(self, counter: TokenCounter, chunk_tokens: int = 300, overlap_ratio: float = 0.3,
                  sentences: Callable[[str], Iterable[tuple[str, bool]]] = iter_sentences) -> None:
-        if chunk_tokens < 1 or not 0 <= overlap_ratio < 1:
-            raise ValueError("chunk_tokens must be >= 1 and 0 <= overlap_ratio < 1")
+        check_chunk_args(chunk_tokens, overlap_ratio)
         self.counter = counter
         self.chunk_tokens = chunk_tokens
         self.overlap_ratio = overlap_ratio
@@ -54,23 +90,11 @@ class SentencePackingChunker:
 
     def chunk(self, doc: ParsedDocument) -> list[Chunk]:
         chunks: list[Chunk] = []
+        ordinal = 0
         for section in doc.sections:
-            pairs = list(self.sentences(section.text))
-            if not pairs:
-                continue
-            heading = (section.heading or "").strip() or None
-            # The heading is embedded with every chunk, so it uses part of the budget
-            # (but never more than half of it).
-            heading_tokens = self.counter.count(heading) if heading else 0
-            budget = max(self.chunk_tokens - heading_tokens, self.chunk_tokens // 2)
-            counts = [self.counter.count(s) for s, _ in pairs]
-            for start, end in pack_windows(counts, budget, int(self.overlap_ratio * budget)):
-                text = ""
-                for idx in range(start, end):
-                    s, new_block = pairs[idx]
-                    text = s if idx == start else f"{text}{chr(10) if new_block else ' '}{s}"
-                chunks.append(Chunk(
-                    ordinal=len(chunks), text=text, heading=heading, page=section.page,
-                    token_count=sum(counts[start:end]) + heading_tokens,
-                ))
+            made, ordinal = pack_units(
+                list(self.sentences(section.text)), self.counter, self.chunk_tokens, self.overlap_ratio,
+                section.heading, section.page, ordinal,
+            )
+            chunks.extend(made)
         return chunks

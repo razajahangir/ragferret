@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from .config import Settings, format_errors
+from .config import ChunkStrategy, Settings, format_errors
 
 log = logging.getLogger("rag.settings")
 
@@ -33,6 +33,7 @@ TUNABLE_FIELDS: frozenset[str] = frozenset({
     "embed_threads",
     "allow_download",
     "token_counter",
+    "chunk_strategy",
     "chunk_tokens",
     "chunk_overlap_ratio",
     "fts_language",
@@ -93,6 +94,7 @@ class SettingsPatch(BaseModel):
     embed_threads: int | None = Field(default=None, ge=1)
     allow_download: bool | None = None
     token_counter: Literal["approx", "model"] | None = None
+    chunk_strategy: ChunkStrategy | None = None
     chunk_tokens: int | None = Field(default=None, ge=50, le=8192)
     chunk_overlap_ratio: float | None = Field(default=None, ge=0, lt=0.9)
     fts_language: str | None = None
@@ -311,7 +313,7 @@ def public_settings(settings: Settings) -> dict[str, Any]:
         "tunable": _jsonable(tunable),
         "readonly": _jsonable(readonly),
         "presets": embedding_presets(),
-        "chunk_strategy": "sentence_packer",
+        "chunk_strategy": settings.chunk_strategy,
     }
 
 

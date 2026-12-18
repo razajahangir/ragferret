@@ -152,8 +152,10 @@ export default function SettingsLab() {
       <h2>Settings lab</h2>
       <p className="lede">
         Tune chunking, search, reranker, and embedding presets. Apply reloads components in-process.
-        Chunk strategy: <strong>{data.chunk_strategy}</strong>. Changing the embedding model requires
-        collections that match the new model id / dim (or create a fresh collection).
+        Saved chunk strategy: <strong>{data.chunk_strategy}</strong>. A new strategy, chunk size, or overlap
+        applies the next time a file is stored. Uploading the same bytes again is a duplicate and keeps
+        the old chunks. Upload new bytes, or delete the file and upload it again, to rechunk.
+        Changing the embedding model requires collections that match the new model id / dim (or create a fresh collection).
       </p>
       {error && <div className="error">{error}</div>}
       {ok && <div className="warn">{ok}</div>}
@@ -175,6 +177,15 @@ export default function SettingsLab() {
       <form onSubmit={save}>
         <h3 style={{ fontFamily: "var(--display)", marginTop: 0 }}>Chunking</h3>
         <div className="row">
+          <label className="field">
+            chunk_strategy
+            <select value={String(t.chunk_strategy ?? "sentence_packer")} onChange={(e) => setField("chunk_strategy", e.target.value)}>
+              <option value="sentence_packer">sentence_packer</option>
+              <option value="paragraph_packer">paragraph_packer</option>
+              <option value="recursive">recursive</option>
+              <option value="hierarchical">hierarchical</option>
+            </select>
+          </label>
           <label className="field">
             chunk_tokens
             <input type="number" value={String(t.chunk_tokens ?? "")} onChange={(e) => setField("chunk_tokens", e.target.value)} />
