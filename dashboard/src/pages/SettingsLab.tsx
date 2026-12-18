@@ -264,7 +264,7 @@ export default function SettingsLab() {
         <div className="warn">
           Switching models reloads the embedder. Existing collections keep their stored model id — mismatched
           uploads/searches return 409 until you use a matching collection. The remote embedding API key is
-          stored under the models volume (not echoed back); RagFerret&apos;s own login key stays in{" "}
+          stored under the models volume (not echoed back); RAGFerret&apos;s own login key stays in{" "}
           <code>.env</code>.
         </div>
         <div className="row">

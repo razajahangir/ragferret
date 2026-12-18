@@ -1,8 +1,15 @@
 # Changelog
 
-RagFerret uses [semantic versioning](https://semver.org). The HTTP API's major version is the first number of the release (`1` in `1.0.0`) and the `api` field of `GET /version`.
+RAGFerret uses [semantic versioning](https://semver.org). The HTTP API's major version is the first number of the release (`1` in `1.0.0`) and the `api` field of `GET /version`.
 
 A breaking change to a request, a response, or an authentication rule needs a new major version: `2.0.0`, git tag `v2.0.0`, and image tags `ghcr.io/razajahangir/ragferret:2.0.0` and `:2`. Adding a field or an endpoint can stay on the same major version.
+
+## 1.2.0 — 2026-12-18
+
+Switchable chunking (API stays compatible, `api` `1`).
+
+- `CHUNK_STRATEGY` selects `sentence_packer` (default), `paragraph_packer`, `recursive`, or `hierarchical`. The Settings lab has the same control. A new strategy, chunk size, or overlap applies the next time a file is stored. Uploading the same bytes again is a duplicate and keeps the old chunks.
+- Retrieval comparison for the four strategies is in [EVALS.md](EVALS.md). The published baseline stays `sentence_packer` at 300 tokens.
 
 ## 1.1.0 — 2026-12-16
 

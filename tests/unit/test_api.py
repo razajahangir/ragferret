@@ -156,8 +156,8 @@ def test_api_key():
         assert client.get("/version").json() == {"version": __version__, "api": API_VERSION}
 
 
-def test_version_is_1_0_0():
-    assert (__version__, API_VERSION) == ("1.1.0", "1")
+def test_version_is_1_2_0():
+    assert (__version__, API_VERSION) == ("1.2.0", "1")
 
 
 def test_project_keys_cannot_see_each_others_collections():

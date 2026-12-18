@@ -1,9 +1,9 @@
-# RagFerret llm-evals retrieval scorecard: `strategy-paragraph_packer`
+# RAGFerret llm-evals retrieval scorecard: `strategy-paragraph_packer`
 
 - Embedding model: `BAAI/bge-m3`
 - Started: 2026-12-18T10:29:56.905999+00:00
 - Finished: 2026-12-18T10:30:13.716628+00:00
-- RagFerret: {'version': '1.1.0', 'api': '1'}
+- RAGFerret: {'version': '1.1.0', 'api': '1'}
 - llm-evals commit: `ef8b397118f7c524fffc5ee64a8d698cab0d75dc` (local)
 - Collection: `bench-paragraph-packer` (16 docs, 97 chunks)
 

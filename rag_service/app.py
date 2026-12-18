@@ -226,7 +226,7 @@ def create_app(settings: Settings | None = None, components: Components | None =
         warm = [asyncio.create_task(_warm_up(c.embedder, "embedding model"))]
         if c.reranker is not None:
             warm.append(asyncio.create_task(_warm_up(c.reranker, "reranker")))
-        log.info("RagFerret %s ready to serve provider=%s model=%s reranker=%s", __version__,
+        log.info("RAGFerret %s ready to serve provider=%s model=%s reranker=%s", __version__,
                  settings.embedding_provider, c.embedder.model_id,
                  c.reranker.model_id if c.reranker is not None else "none")
         try:
@@ -243,7 +243,7 @@ def create_app(settings: Settings | None = None, components: Components | None =
 
     from .api.routes import api, health, meta
 
-    app = FastAPI(title="RagFerret", version=__version__, lifespan=lifespan,
+    app = FastAPI(title="RAGFerret", version=__version__, lifespan=lifespan,
                   description="Upload documents into collections and search them (vector + keyword, RRF).")
     app.state.settings = settings
 

@@ -30,7 +30,7 @@ function AuthGate({ onReady }: { onReady: () => void }) {
       setApiKey(trimmed);
       onReady();
     } catch {
-      setError("Could not reach RagFerret");
+      setError("Could not reach RAGFerret");
     } finally {
       setBusy(false);
     }
@@ -96,7 +96,7 @@ export default function App() {
     return (
       <div className="app-shell">
         <div className="auth-gate glass">
-          <p className="muted">Connecting to RagFerret…</p>
+          <p className="muted">Connecting to RAGFerret…</p>
         </div>
       </div>
     );

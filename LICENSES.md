@@ -1,6 +1,6 @@
 # Third-party licenses
 
-RagFerret itself is MIT-licensed ([LICENSE](LICENSE)). It depends on the components below.
+RAGFerret itself is MIT-licensed ([LICENSE](LICENSE)). It depends on the components below.
 Library versions are those in `uv.lock`. Licenses were read from each installed package's
 metadata and the model repositories' cards on 2026-12-10. Re-check them when you upgrade.
 
@@ -22,8 +22,8 @@ the MIT notice from the model card.
 
 | Image | License | Notes |
 |---|---|---|
-| `python:3.12-slim` | PSF-2.0 (Python); Debian packages under their own licenses | Base of the RagFerret image |
-| `pgvector/pgvector:pg17` | PostgreSQL License (PostgreSQL and pgvector) | Used by `docker-compose.yml`; not part of the RagFerret image |
+| `python:3.12-slim` | PSF-2.0 (Python); Debian packages under their own licenses | Base of the RAGFerret image |
+| `pgvector/pgvector:pg17` | PostgreSQL License (PostgreSQL and pgvector) | Used by `docker-compose.yml`; not part of the RAGFerret image |
 | `ghcr.io/astral-sh/uv` | MIT OR Apache-2.0 | Build stage only; not in the final image |
 
 ## Python packages: direct dependencies

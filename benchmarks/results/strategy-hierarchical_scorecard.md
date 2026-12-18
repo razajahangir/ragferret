@@ -1,9 +1,9 @@
-# RagFerret llm-evals retrieval scorecard: `strategy-hierarchical`
+# RAGFerret llm-evals retrieval scorecard: `strategy-hierarchical`
 
 - Embedding model: `BAAI/bge-m3`
 - Started: 2026-12-18T10:30:32.027413+00:00
 - Finished: 2026-12-18T10:30:51.878519+00:00
-- RagFerret: {'version': '1.1.0', 'api': '1'}
+- RAGFerret: {'version': '1.1.0', 'api': '1'}
 - llm-evals commit: `ef8b397118f7c524fffc5ee64a8d698cab0d75dc` (local)
 - Collection: `bench-hierarchical` (16 docs, 31 chunks)
 

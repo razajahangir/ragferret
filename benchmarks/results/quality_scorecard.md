@@ -1,9 +1,9 @@
-# RagFerret llm-evals retrieval scorecard: `quality`
+# RAGFerret llm-evals retrieval scorecard: `quality`
 
 - Embedding model: `BAAI/bge-m3`
 - Started: 2026-12-18T10:22:22.923336+00:00
 - Finished: 2026-12-18T10:24:36.503224+00:00
-- RagFerret: {'version': '1.1.0', 'api': '1'}
+- RAGFerret: {'version': '1.1.0', 'api': '1'}
 - llm-evals commit: `ef8b397118f7c524fffc5ee64a8d698cab0d75dc` (cloned)
 - Collection: `llm-evals` (16 docs, 97 chunks)
 

@@ -20,11 +20,11 @@ This harness scores **retrieval** against [llm-evals](https://github.com/razajah
 
 `k` is the hit list actually returned for that question. Several chunks from one gold file each count toward precision and can set MRR. Scores are macro-averaged over graded questions that have that gold label. A question with no `source_docs` leaves the document scores empty; a question with no `gold_passage` leaves the passage scores empty. A miss is `0` and stays in the mean. `doc_hit` stays the strict case where document recall@k is 1.
 
-Every question in the kit is searched (266 today). Rows without `source_docs` or `gold_passage` (~42: mostly B01 abstain and C01/C04 injection/scope) are latency-only and excluded from pass-rate denominators. Multi-turn sheet `D01` is queried as standalone questions — RagFerret has no chat history.
+Every question in the kit is searched (266 today). Rows without `source_docs` or `gold_passage` (~42: mostly B01 abstain and C01/C04 injection/scope) are latency-only and excluded from pass-rate denominators. Multi-turn sheet `D01` is queried as standalone questions — RAGFerret has no chat history.
 
 ## Prerequisites
 
-1. RagFerret running and ready (`docker compose up -d`, then `/health/ready` is 200).
+1. RAGFerret running and ready (`docker compose up -d`, then `/health/ready` is 200).
 2. `RAG_API_KEY` (or pass `--api-key`).
 3. Network once, if you omit `--evals-dir` (script shallow-clones llm-evals into `.cache/llm-evals`).
 
@@ -83,7 +83,7 @@ Pass `--from-env` with the same `.env` you used to start the server so every sco
 - Search: hybrid, `top_k`, `CANDIDATES_K`, `RRF_K`, `DEDUP_NEAR_CHUNKS`
 - Reranker: on/off, model, candidates, min score / min keep
 - Corpus: llm-evals commit, collection document/chunk counts
-- RagFerret `/version`
+- RAGFerret `/version`
 
 ## Interpreting results
 

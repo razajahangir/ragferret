@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retrieval-only benchmark of RagFerret against https://github.com/razajahangir/llm-evals.
+"""Retrieval-only benchmark of RAGFerret against https://github.com/razajahangir/llm-evals.
 
 Ingests the llm-evals corpus, runs every question through POST /search, and scores
 source_docs / gold_passage recall. Does not generate answers or grade must_include.
@@ -42,7 +42,7 @@ DEFAULT_CACHE = Path(".cache/llm-evals")
 CORPUS_SUBDIRS = ("corpus/core", "corpus/extended")
 WS_RE = re.compile(r"\s+")
 
-# RagFerret defaults for settings the HTTP API does not expose (plus embedding identity).
+# RAGFerret defaults for settings the HTTP API does not expose (plus embedding identity).
 DEFAULT_DECLARED: dict[str, Any] = {
     "embedding_provider": "local",
     "embedding_model": "BAAI/bge-m3",
@@ -591,12 +591,12 @@ def write_scorecard(path: Path, cfg: RunConfig, rows: list[GradedRow], stats: li
         f"{fmt_ms(percentile(latencies, 95))} |"
     )
     lines = [
-        f"# RagFerret llm-evals retrieval scorecard: `{cfg.run_name}`",
+        f"# RAGFerret llm-evals retrieval scorecard: `{cfg.run_name}`",
         "",
         f"- Embedding model: `{embedding_model}`",
         f"- Started: {cfg.started_at}",
         f"- Finished: {cfg.finished_at}",
-        f"- RagFerret: {cfg.ragferret_version}",
+        f"- RAGFerret: {cfg.ragferret_version}",
         f"- llm-evals commit: `{cfg.llm_evals.get('commit')}` ({cfg.llm_evals.get('source')})",
         coll_line,
         "",
@@ -669,7 +669,7 @@ def write_scorecard(path: Path, cfg: RunConfig, rows: list[GradedRow], stats: li
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--base-url", default="http://127.0.0.1:8080", help="RagFerret base URL")
+    p.add_argument("--base-url", default="http://127.0.0.1:8080", help="RAGFerret base URL")
     p.add_argument("--api-key", default=None, help="Bearer API key (or set RAG_API_KEY)")
     p.add_argument("--evals-dir", type=Path, default=None, help="Local llm-evals checkout (else clone to --cache-dir)")
     p.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE, help="Clone destination when --evals-dir is omitted")
@@ -682,7 +682,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-hybrid", dest="hybrid", action="store_false", help="Force hybrid=false (vector only)")
     p.add_argument("--run-name", default="baseline", help="Output file prefix")
     p.add_argument("--out", type=Path, default=Path("benchmarks/results"), help="Output directory")
-    p.add_argument("--from-env", type=Path, default=None, help="Server .env used to start RagFerret (for declared config)")
+    p.add_argument("--from-env", type=Path, default=None, help="Server .env used to start RAGFerret (for declared config)")
     p.add_argument("--ready-timeout", type=float, default=300.0, help="Seconds to wait for /health/ready")
     p.add_argument("--limit", type=int, default=None, help="Only first N questions (smoke tests)")
     p.add_argument("--sheets", default=None, help="Comma-separated sheet stems to include (e.g. A01_direct_lookup)")

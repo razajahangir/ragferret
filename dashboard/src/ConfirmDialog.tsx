@@ -60,7 +60,7 @@ export default function ConfirmDialog({ request, busy, onCancel, onConfirm }: Pr
         <p className="modal-body">{request.body}</p>
         {request.detail && <p className="modal-detail">{request.detail}</p>}
         <p className="muted modal-note">
-          This only removes data from this machine&apos;s RagFerret database. It does not change git or the
+          This only removes data from this machine&apos;s RAGFerret database. It does not change git or the
           project repo.
         </p>
 

@@ -1,6 +1,6 @@
 # Retrieval evaluation
 
-RagFerret is scored on **retrieval**: did `POST /search` return the gold documents and gold passages from [llm-evals](https://github.com/razajahangir/llm-evals)? The server does not generate an answer, and these numbers do not score `must_include`, `must_not_include`, or `expected_behavior`.
+RAGFerret is scored on **retrieval**: did `POST /search` return the gold documents and gold passages from [llm-evals](https://github.com/razajahangir/llm-evals)? The server does not generate an answer, and these numbers do not score `must_include`, `must_not_include`, or `expected_behavior`.
 
 Raw scorecards, configs, and CSVs live in [benchmarks/results/](benchmarks/results/). How to reproduce a run: [benchmarks/README.md](benchmarks/README.md).
 
@@ -22,11 +22,11 @@ Compare every new run to **`default`**. That profile is the product default, and
 | Corpus | llm-evals `corpus/core` + `corpus/extended` (16 files), FTS `english` |
 | Questions | 266 searched, **224 graded** |
 
-**Baseline result, re-run 2026-12-18 on RagFerret 1.1.0, llm-evals `ef8b397`:** retrieval ok **85.3% (191/224)**, document hit 93.8%, passage hit 85.4%.
+**Baseline result, re-run 2026-12-18 on RAGFerret 1.1.0, llm-evals `ef8b397`:** retrieval ok **85.3% (191/224)**, document hit 93.8%, passage hit 85.4%.
 
 A run matches the baseline when those settings match and retrieval ok is 85.3% on this commit of llm-evals. Changing chunk strategy, chunk size, `top_k`, or the reranker makes a different profile. Say which one.
 
-D01 multi-turn rows are searched as single questions. RagFerret has no chat history.
+D01 multi-turn rows are searched as single questions. RAGFerret has no chat history.
 
 ## What each number means
 
@@ -50,7 +50,7 @@ Sheet rates matter more than one overall %. Small sheets move a lot on 1–2 que
 
 ## How to run it
 
-RagFerret must already be ready (`/health/ready` is 200). The script ingests the corpus with the **server's current chunk strategy and chunk size**, then searches.
+RAGFerret must already be ready (`/health/ready` is 200). The script ingests the corpus with the **server's current chunk strategy and chunk size**, then searches.
 
 ```bash
 uv run python scripts/benchmark_llm_evals.py \
@@ -123,7 +123,7 @@ Latency on that re-run was lower in absolute milliseconds (median 28.6 ms, p95 3
 
 ## Chunking strategies
 
-2026-12-18, RagFerret 1.1.0, llm-evals `ef8b397`. Every row used the same server except `CHUNK_STRATEGY`: chunk size **500**, overlap **0.3**, hybrid, `top_k=5`, reranker off, 16 documents. Each strategy was ingested into its own collection, then the collection was removed. These rows are a comparison against `strategy-sentence_packer`. They do **not** replace the `default` baseline above, which is still chunk size 300.
+2026-12-18, RAGFerret 1.1.0, llm-evals `ef8b397`. Every row used the same server except `CHUNK_STRATEGY`: chunk size **500**, overlap **0.3**, hybrid, `top_k=5`, reranker off, 16 documents. Each strategy was ingested into its own collection, then the collection was removed. These rows are a comparison against `strategy-sentence_packer`. They do **not** replace the `default` baseline above, which is still chunk size 300.
 
 | Strategy | Chunks | retrieval_ok | doc_hit | passage_hit | recall@k | precision@k | MRR | passage recall@k | Latency median | Latency p95 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|

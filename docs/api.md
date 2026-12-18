@@ -1,13 +1,13 @@
-# RagFerret HTTP API
+# RAGFerret HTTP API
 
-Version 1.1.0 (`api` `1`). Interactive schemas are also at `/docs`.
+Version 1.2.0 (`api` `1`). Interactive schemas are also at `/docs`.
 
 A breaking change to this API needs a new major version. See [CHANGELOG.md](../CHANGELOG.md).
 
 `GET /version` returns the running release:
 
 ```json
-{"version": "1.1.0", "api": "1"}
+{"version": "1.2.0", "api": "1"}
 ```
 
 ## Authentication
@@ -53,7 +53,7 @@ Process is up.
 
 ### `GET /version`
 
-No key. `{"version": "1.1.0", "api": "1"}`.
+No key. `{"version": "1.2.0", "api": "1"}`.
 
 ### `POST /collections`
 
@@ -206,7 +206,7 @@ Partial update of tunable fields. Persists overrides under `MODEL_DIR/dashboard-
 
 Postgres: send `database_host`, `database_port`, `database_user`, `database_name`, and optionally `database_password` (omit password to keep the current one), or a full `database_url`. Also `db_pool_min` / `db_pool_max`. Apply reconnects the pool; a bad DSN returns `422` and is not persisted. `GET` returns a redacted `database` summary (host/user/db, `password_set`) — never the password or DSN.
 
-RagFerret’s own `RAG_API_KEY` and HTTP bind address stay env-only.
+RAGFerret’s own `RAG_API_KEY` and HTTP bind address stay env-only.
 
 `422` if the combined settings are invalid (same rules as env validation).
 

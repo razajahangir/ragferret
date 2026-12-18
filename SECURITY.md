@@ -1,6 +1,6 @@
 # Security
 
-RagFerret is meant to run on your machine, with the API bound to `127.0.0.1`.
+RAGFerret is meant to run on your machine, with the API bound to `127.0.0.1`.
 
 - Keep `RAG_PORT` published on localhost only, as `docker-compose.yml` does. Do not map the API to `0.0.0.0` unless you put HTTPS and a trusted network in front of it. See [docs/hosting.md](docs/hosting.md).
 - Leave `RAG_ALLOW_NO_AUTH` at `false`. `true` turns authentication off for the default project.

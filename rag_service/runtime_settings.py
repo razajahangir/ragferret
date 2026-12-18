@@ -15,7 +15,7 @@ log = logging.getLogger("rag.settings")
 
 OVERRIDES_FILENAME = "dashboard-settings.json"
 
-# Fields the dashboard may change. Bind address / RagFerret auth keys stay env-only.
+# Fields the dashboard may change. Bind address / RAGFerret auth keys stay env-only.
 # embedding_api_key and database_url are writable here (localhost admin) but never returned by GET.
 TUNABLE_FIELDS: frozenset[str] = frozenset({
     "embedding_provider",
