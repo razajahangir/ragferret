@@ -4,6 +4,14 @@ RAGFerret uses [semantic versioning](https://semver.org). The HTTP API's major v
 
 A breaking change to a request, a response, or an authentication rule needs a new major version: `2.0.0`, git tag `v2.0.0`, and image tags `ghcr.io/razajahangir/ragferret:2.0.0` and `:2`. Adding a field or an endpoint can stay on the same major version.
 
+## Unreleased
+
+Security fixes and a friendlier installer (API stays compatible, `api` `1`).
+
+- `PATCH /settings` no longer sends a stored secret to a new server. Changing `embedding_base_url` needs the embedding API key again (or clearing it), and changing `database_host` or `database_port` needs `database_password`. Otherwise it returns `422`.
+- The local embedding model and reranker download a pinned commit of `Xenova/bge-m3` and `Xenova/bge-reranker-base` instead of their `main` branch. Set `LOCAL_MODEL_REVISION` or `RERANK_MODEL_REVISION` to choose another revision.
+- `scripts/install.sh` pulls the published image (`--build` builds from the checkout), checks that Docker is running, keeps `.env` at mode `0600`, and waits until the embedding model is loaded before it says Ready.
+
 ## 1.2.0 — 2026-12-18
 
 Switchable chunking (API stays compatible, `api` `1`).

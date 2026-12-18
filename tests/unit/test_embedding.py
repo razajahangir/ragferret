@@ -114,3 +114,16 @@ def test_vector_helpers():
     assert np.allclose(l2_normalize(cls_pool(hidden)), [[0.6, 0.8, 0], [0, 0, 1]])
     assert cls_pool(np.ones((2, 3))).shape == (2, 3)  # already pooled
     assert np.allclose(l2_normalize(np.zeros((1, 3))), 0)  # no division by zero
+
+
+def test_model_revision_is_pinned_by_default(tmp_path):
+    from rag_service.config import Settings
+    from rag_service.embedding.download import PINNED_REVISIONS, embedding_spec, reranker_spec, resolve_revision
+
+    s = Settings(model_dir=tmp_path)
+    assert embedding_spec(s).revision == PINNED_REVISIONS["Xenova/bge-m3"]
+    assert reranker_spec(s).revision == PINNED_REVISIONS["Xenova/bge-reranker-base"]
+    assert all(len(sha) == 40 for sha in PINNED_REVISIONS.values())
+    # An explicit revision wins; an unknown repo falls back to main
+    assert resolve_revision("Xenova/bge-m3", "v2") == "v2"
+    assert resolve_revision("someone/other-model", "") == "main"

@@ -232,3 +232,50 @@ def test_overrides_file_permissions_0600(tmp_path):
         assert r.status_code == 200
         mode = stat.S_IMODE((tmp_path / "dashboard-settings.json").stat().st_mode)
         assert mode == 0o600
+
+
+def test_database_password_not_kept_for_a_new_server(tmp_path):
+    base = Settings(database_url="postgresql://rag:secret@db:5432/rag", rag_api_key="k", model_dir=tmp_path)
+    for patch in (SettingsPatch(database_host="evil.example"), SettingsPatch(database_port=6543)):
+        with pytest.raises(ValueError, match="database_password is required"):
+            apply_settings_patch(base, patch)
+    # Same server, other database: the stored password may stay
+    new, _ = apply_settings_patch(base, SettingsPatch(database_name="other"))
+    assert new.database_url.get_secret_value() == "postgresql://rag:secret@db:5432/other"
+    # New server with its own password is fine
+    new, _ = apply_settings_patch(base, SettingsPatch(database_host="pg2", database_password="pw2"))
+    assert new.database_url.get_secret_value() == "postgresql://rag:pw2@pg2:5432/rag"
+
+
+def test_embedding_api_key_not_sent_to_a_new_base_url(tmp_path):
+    base = Settings(database_url="postgresql://u:p@localhost/db", rag_api_key="k", model_dir=tmp_path,
+                    embedding_provider="api", embedding_base_url="https://api.openai.com/v1",
+                    embedding_api_key="sk-secret")
+    with pytest.raises(ValueError, match="embedding_api_key is required"):
+        apply_settings_patch(base, SettingsPatch(embedding_base_url="https://evil.example/v1"))
+    # Same URL (trailing slash / case aside) keeps the key
+    new, _ = apply_settings_patch(base, SettingsPatch(embedding_base_url="https://API.openai.com/v1/",
+                                                      embedding_timeout_s=10))
+    assert new.embedding_api_key.get_secret_value() == "sk-secret"
+    # A new URL with a new key, or with the key cleared, is fine
+    new, _ = apply_settings_patch(base, SettingsPatch(embedding_base_url="https://evil.example/v1",
+                                                      embedding_api_key="sk-other"))
+    assert new.embedding_api_key.get_secret_value() == "sk-other"
+    new, _ = apply_settings_patch(base, SettingsPatch(embedding_base_url="http://tei:8080/v1",
+                                                      clear_embedding_api_key=True))
+    assert new.embedding_api_key is None
+
+
+def test_patch_new_base_url_without_key_is_422(tmp_path):
+    client, _, _ = make_client(model_dir=tmp_path)
+    with client:
+        r = client.patch("/settings", json={
+            "embedding_provider": "api", "embedding_base_url": "https://api.openai.com/v1",
+            "embedding_model": "text-embedding-3-small", "embedding_dim": 1536,
+            "embedding_api_key": "sk-test-secret",
+        })
+        assert r.status_code == 200, r.text
+        r = client.patch("/settings", json={"embedding_base_url": "https://evil.example/v1"})
+        assert r.status_code == 422
+        assert "embedding_api_key" in r.json()["detail"]
+        assert client.app.state.settings.embedding_base_url == "https://api.openai.com/v1"

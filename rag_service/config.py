@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     model_dir: Path = Path("/models")
     allow_download: bool = True
     local_model_repo: str = "Xenova/bge-m3"
-    local_model_revision: str = "main"
+    local_model_revision: str = ""  # "" = the pinned commit for a known repo (see download.PINNED_REVISIONS), else main
     local_model_file: str = "onnx/model_quantized.onnx"  # int8, ~570 MB. fp32: onnx/model.onnx (~2.3 GB)
     local_tokenizer_file: str = "tokenizer.json"
     embed_max_tokens: int = Field(default=512, ge=16, le=8192)
@@ -93,7 +93,7 @@ class Settings(BaseSettings):
     # none = off (results in fusion order) | local = cross-encoder as ONNX on CPU, files in model_dir
     reranker: Literal["none", "local"] = "none"
     rerank_model_repo: str = "Xenova/bge-reranker-base"  # or onnx-community/bge-reranker-v2-m3-ONNX (slower, ~2x)
-    rerank_model_revision: str = "main"
+    rerank_model_revision: str = ""  # "" = pinned commit for a known repo, else main
     rerank_model_file: str = "onnx/model_quantized.onnx"  # int8
     rerank_tokenizer_file: str = "tokenizer.json"
     rerank_candidates: int = Field(default=10, ge=1)  # fused hits the reranker scores; the rest are dropped

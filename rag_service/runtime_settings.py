@@ -250,6 +250,25 @@ def _settings_kwargs(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _norm_url(url: str | None) -> str:
+    return (url or "").strip().rstrip("/").lower()
+
+
+def _check_embedding_key_target(base: Settings, new: Settings, *, key_in_patch: bool) -> None:
+    """A stored embedding API key is only sent to the URL it was saved for.
+
+    Changing EMBEDDING_BASE_URL without entering the key again (or clearing it) would send the
+    existing key to the new server, which defeats keeping the key write-only.
+    """
+    if key_in_patch or new.embedding_api_key is None or new.embedding_provider != "api":
+        return
+    if _norm_url(new.embedding_base_url) == _norm_url(base.embedding_base_url):
+        return
+    raise ValueError(
+        "embedding_api_key is required when embedding_base_url changes "
+        "(enter the key for the new server, or clear the stored key)")
+
+
 def apply_settings_patch(base: Settings, patch: SettingsPatch) -> tuple[Settings, dict[str, Any]]:
     """Merge patch with any previously persisted overrides; return new settings + full override map."""
     persisted = load_overrides(base)
@@ -277,6 +296,12 @@ def apply_settings_patch(base: Settings, patch: SettingsPatch) -> tuple[Settings
             raise ValueError(
                 "database_password is required when setting a new Postgres target "
                 "(leave blank only to keep the current password)")
+        new_server = (host.lower(), port) != (str(current["host"] or "").lower(), int(current["port"]))
+        if new_server and not patch.database_password:
+            # The stored password is never sent to a server it was not given for.
+            raise ValueError(
+                "database_password is required when database_host or database_port changes "
+                "(the current password is only kept for the same server)")
         updates["database_url"] = build_database_url(
             host=host, port=port, user=user, password=password, database=database)
 
@@ -288,6 +313,7 @@ def apply_settings_patch(base: Settings, patch: SettingsPatch) -> tuple[Settings
     if patch.embedding_provider == "local" and "embedding_base_url" not in updates:
         persisted.pop("embedding_base_url", None)
     new_settings = merge_settings(base, persisted)
+    _check_embedding_key_target(base, new_settings, key_in_patch="embedding_api_key" in updates)
     to_save = dict(persisted)
     if clear_emb_key:
         to_save["embedding_api_key"] = None

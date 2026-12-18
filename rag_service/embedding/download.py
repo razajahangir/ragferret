@@ -16,6 +16,22 @@ from ..config import Settings
 log = logging.getLogger("rag.download")
 
 
+# Commits the shipped defaults were tested with. A blank *_MODEL_REVISION uses these, so a
+# change pushed to the repo's main branch is never downloaded without someone choosing it.
+PINNED_REVISIONS: dict[str, str] = {
+    "Xenova/bge-m3": "4de13258303883538bd53b696b452bf8099f0858",
+    "Xenova/bge-reranker-base": "280bcc27a84e0b898c251e06fddb25171bd9b101",
+}
+
+
+def resolve_revision(repo: str, revision: str | None) -> str:
+    """The explicit revision, else the pinned commit for a known repo, else ``main``."""
+    revision = (revision or "").strip()
+    if revision:
+        return revision
+    return PINNED_REVISIONS.get(repo, "main")
+
+
 class ModelNotAvailable(RuntimeError):
     """The local model files are missing and may not be downloaded."""
 
@@ -39,12 +55,14 @@ class ModelSpec:
 
 
 def embedding_spec(settings: Settings) -> ModelSpec:
-    return ModelSpec("embedding model", settings.local_model_repo, settings.local_model_revision,
+    return ModelSpec("embedding model", settings.local_model_repo,
+                     resolve_revision(settings.local_model_repo, settings.local_model_revision),
                      settings.local_model_file, settings.local_tokenizer_file, "LOCAL_MODEL_REPO")
 
 
 def reranker_spec(settings: Settings) -> ModelSpec:
-    return ModelSpec("reranker", settings.rerank_model_repo, settings.rerank_model_revision,
+    return ModelSpec("reranker", settings.rerank_model_repo,
+                     resolve_revision(settings.rerank_model_repo, settings.rerank_model_revision),
                      settings.rerank_model_file, settings.rerank_tokenizer_file, "RERANK_MODEL_REPO")
 
 
@@ -85,6 +103,10 @@ def download_model(settings: Settings, spec: ModelSpec | None = None) -> LocalMo
     spec = spec or embedding_spec(settings)
     folder = model_folder(settings, spec)
     folder.mkdir(parents=True, exist_ok=True)
+
+    if spec.revision == "main":
+        log.warning("downloading the main branch of %s, which can change. Set %s to a commit hash "
+                    "to pin it.", spec.repo, spec.repo_setting.replace("_REPO", "_REVISION"))
 
     def fetch(filename: str) -> Path:
         log.info("downloading %s/%s (revision %s) into %s", spec.repo, filename, spec.revision, folder)
