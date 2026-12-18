@@ -104,6 +104,7 @@ export default function Benchmarks() {
       {error && <div className="error">{error}</div>}
 
       <h3 style={{ fontFamily: "var(--display)", marginTop: 0 }}>Shipped baselines</h3>
+      <div className="table-scroll">
       <table className="table">
         <thead>
           <tr>
@@ -132,6 +133,7 @@ export default function Benchmarks() {
           ))}
         </tbody>
       </table>
+      </div>
 
       <h3 style={{ fontFamily: "var(--display)" }}>New run</h3>
       <form className="row" onSubmit={start}>
@@ -212,6 +214,7 @@ export default function Benchmarks() {
       )}
 
       <h3 style={{ fontFamily: "var(--display)" }}>History</h3>
+      <div className="table-scroll">
       <table className="table">
         <thead>
           <tr>
@@ -243,6 +246,7 @@ export default function Benchmarks() {
           )}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

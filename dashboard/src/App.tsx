@@ -140,8 +140,7 @@ export default function App() {
           Benchmarks
         </NavLink>
         <button
-          className="btn ghost"
-          style={{ marginLeft: "auto", padding: "0.45rem 0.85rem" }}
+          className="btn ghost nav-signout"
           type="button"
           onClick={() => {
             setApiKey("");

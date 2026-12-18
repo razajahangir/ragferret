@@ -139,9 +139,9 @@ def test_old_schema_gains_a_project_and_names_can_repeat():
         pool = await connect_and_bootstrap(Settings(database_url=URL))
         store = PostgresStore(pool)
         assert (await store.get_collection("kb")).project == ""
-        other = await store.create_collection("kb", "fake/bow", 64, "simple", project="dialocal")
+        other = await store.create_collection("kb", "fake/bow", 64, "simple", project="alpha")
         assert other.id != (await store.get_collection("kb")).id
-        assert [c.project for c in await store.list_collections("dialocal")] == ["dialocal"]
-        assert await store.delete_collection("kb", "dialocal") and await store.get_collection("kb") is not None
+        assert [c.project for c in await store.list_collections("alpha")] == ["alpha"]
+        assert await store.delete_collection("kb", "alpha") and await store.get_collection("kb") is not None
         await store.pool.close()
     run(body)

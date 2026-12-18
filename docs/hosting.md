@@ -20,17 +20,17 @@ A second project is a second directory (or a second `.env`) and a different Comp
 docker compose -p acme --env-file .env.acme up -d
 ```
 
-Dialocal is this shape: its own `rag-db` and one `RAG_API_KEY`, with the API on `127.0.0.1`.
+A clinic deployment is this shape: its own `rag-db` and one `RAG_API_KEY`, with the API on `127.0.0.1`.
 
 ## (b) One shared server, one key per project
 
 One `ragferret` container and one Postgres. `RAG_API_KEY` can stay as the key for the default project. `RAG_API_KEYS` adds the others:
 
 ```bash
-RAG_API_KEYS=dialocal:$(openssl rand -hex 18),acme:$(openssl rand -hex 18)
+RAG_API_KEYS=alpha:$(openssl rand -hex 18),acme:$(openssl rand -hex 18)
 ```
 
-A request with the `dialocal` key only creates, lists, searches, and deletes collections in that project. The `acme` key cannot see them, including when both use a collection named `kb`. Give each caller only its own key.
+A request with the `alpha` key only creates, lists, searches, and deletes collections in that project. The `acme` key cannot see them, including when both use a collection named `kb`. Give each caller only its own key.
 
 Publish the API on localhost and put Caddy on the public ports. Caddy terminates HTTPS and proxies to RagFerret. The example below expects a DNS name that points at this host, and an address you control for the certificate email.
 

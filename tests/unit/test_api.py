@@ -161,33 +161,33 @@ def test_version_is_1_0_0():
 
 
 def test_project_keys_cannot_see_each_others_collections():
-    client, _, _ = make_client(api_keys="dialocal:key-dialocal,acme:key-acme")
-    dialocal = {"Authorization": "Bearer key-dialocal"}
+    client, _, _ = make_client(api_keys="alpha:key-alpha,acme:key-acme")
+    alpha = {"Authorization": "Bearer key-alpha"}
     acme = {"Authorization": "Bearer key-acme"}
     with client:
         assert client.get("/collections").status_code == 401
-        assert client.post("/collections", json={"name": "kb"}, headers=dialocal).status_code == 201
+        assert client.post("/collections", json={"name": "kb"}, headers=alpha).status_code == 201
         assert client.post("/collections", json={"name": "kb"}, headers=acme).status_code == 201
         up = client.post("/collections/kb/documents", files=[("files", ("kb.md", KB, "text/markdown"))],
-                         headers=dialocal)
+                         headers=alpha)
         assert up.json()["results"][0]["status"] == "created"
-        assert client.get("/collections/kb", headers=dialocal).json()["chunk_count"] == 3
+        assert client.get("/collections/kb", headers=alpha).json()["chunk_count"] == 3
         assert client.get("/collections/kb", headers=acme).json()["chunk_count"] == 0
         assert client.post("/search", json={"query": "consulta", "collection": "kb"}, headers=acme).json()["hits"] == []
         assert client.get("/collections", headers=acme).json()[0]["name"] == "kb"
         assert client.delete("/collections/kb", headers=acme).status_code == 204
-        assert client.get("/collections/kb", headers=dialocal).status_code == 200
+        assert client.get("/collections/kb", headers=alpha).status_code == 200
         assert client.get("/collections/kb", headers=acme).status_code == 404
 
 
 def test_single_key_stays_on_the_default_project():
-    client, _, _ = make_client(api_key="single-key", api_keys="dialocal:key-dialocal")
+    client, _, _ = make_client(api_key="single-key", api_keys="alpha:key-alpha")
     single = {"Authorization": "Bearer single-key"}
-    dialocal = {"Authorization": "Bearer key-dialocal"}
+    alpha = {"Authorization": "Bearer key-alpha"}
     with client:
         assert client.post("/collections", json={"name": "kb"}, headers=single).status_code == 201
-        assert client.post("/collections", json={"name": "kb"}, headers=dialocal).status_code == 201
+        assert client.post("/collections", json={"name": "kb"}, headers=alpha).status_code == 201
         assert [c["name"] for c in client.get("/collections", headers=single).json()] == ["kb"]
         assert client.delete("/collections/kb", headers=single).status_code == 204
-        assert client.get("/collections/kb", headers=dialocal).status_code == 200
+        assert client.get("/collections/kb", headers=alpha).status_code == 200
         assert client.get("/collections/kb", headers=single).status_code == 404

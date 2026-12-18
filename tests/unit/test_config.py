@@ -96,16 +96,16 @@ def test_empty_optional_values_mean_unset(monkeypatch):
 
 def test_project_keys_allow_start_without_a_single_key(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", DB)
-    monkeypatch.setenv("RAG_API_KEYS", "dialocal:local-test-key, acme:other-test-key")
+    monkeypatch.setenv("RAG_API_KEYS", "alpha:local-test-key, acme:other-test-key")
     settings = load_settings()
     require_api_key(settings)
     assert [(p.project, p.secret) for p in settings.principals()] == [
-        ("dialocal", "local-test-key"), ("acme", "other-test-key")]
+        ("alpha", "local-test-key"), ("acme", "other-test-key")]
 
 
 def test_bad_project_keys(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", DB)
-    monkeypatch.setenv("RAG_API_KEYS", "Dialocal:secret")
+    monkeypatch.setenv("RAG_API_KEYS", "Alpha:secret")
     with pytest.raises(SystemExit) as e:
         load_settings()
     assert "RAG_API_KEYS" in str(e.value)
@@ -114,7 +114,7 @@ def test_bad_project_keys(monkeypatch):
 def test_duplicate_api_key_is_rejected(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", DB)
     monkeypatch.setenv("RAG_API_KEY", "same-key")
-    monkeypatch.setenv("RAG_API_KEYS", "dialocal:same-key")
+    monkeypatch.setenv("RAG_API_KEYS", "alpha:same-key")
     with pytest.raises(SystemExit) as e:
         load_settings()
     assert "unique" in str(e.value)

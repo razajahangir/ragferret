@@ -85,6 +85,7 @@ export default function Collections() {
         </button>
       </form>
 
+      <div className="table-scroll">
       <table className="table">
         <thead>
           <tr>
@@ -122,6 +123,7 @@ export default function Collections() {
           )}
         </tbody>
       </table>
+      </div>
 
       <ConfirmDialog
         request={confirmRequest}

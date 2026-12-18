@@ -8,13 +8,11 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    proxy: {
-      "/collections": "http://127.0.0.1:8080",
-      "/search": "http://127.0.0.1:8080",
-      "/settings": "http://127.0.0.1:8080",
-      "/benchmarks": "http://127.0.0.1:8080",
-      "/health": "http://127.0.0.1:8080",
-      "/version": "http://127.0.0.1:8080",
-    },
+    proxy: Object.fromEntries(
+      ["/collections", "/search", "/settings", "/benchmarks", "/health", "/version", "/docs"].map((path) => [
+        path,
+        process.env.RAG_DEV_API || "http://127.0.0.1:8080",
+      ]),
+    ),
   },
 });

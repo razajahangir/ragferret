@@ -19,7 +19,7 @@ from ..ingest import EmptyDocument
 from ..parsing.base import ParseError
 from ..parsing.registry import UnsupportedFileType
 from ..store.repository import Collection, CollectionExists, InvalidFtsLanguage
-from ..benchmarks.jobs import SHIPPED_BASELINES, job_to_dict
+from ..benchmarks.jobs import SHIPPED_BASELINES, disk_rows_not_live, job_to_dict
 from ..runtime_settings import SettingsPatch, apply_settings_patch, public_settings, save_overrides
 from .schemas import (
     BenchmarkCreate,
@@ -269,21 +269,24 @@ async def benchmark_baselines() -> list[dict]:
     return SHIPPED_BASELINES
 
 
+def _disk_run_out(row: dict) -> BenchmarkRunOut:
+    return BenchmarkRunOut(
+        id=row["id"], run_name=row["run_name"], status=row["status"],
+        progress=0, total=0, message="completed", top_k=0, hybrid=None,
+        collection="", started_at=row.get("started_at"), finished_at=row.get("finished_at"),
+        summary=row.get("summary"), artifacts=row.get("artifacts"),
+    )
+
+
 @api.get("/benchmarks/runs", response_model=list[BenchmarkRunOut], tags=["benchmarks"])
 async def list_benchmark_runs(request: Request) -> list[BenchmarkRunOut]:
     mgr = request.app.state.benchmarks
-    live = [BenchmarkRunOut(**job_to_dict(j)) for j in mgr.list_jobs()]
-    live_ids = {j.id for j in mgr.list_jobs()}
-    disk = []
-    for row in mgr.discover_disk_runs():
-        if row["id"] in live_ids:
-            continue
-        disk.append(BenchmarkRunOut(
-            id=row["id"], run_name=row["run_name"], status=row["status"],
-            progress=0, total=0, message="completed", top_k=0, hybrid=None,
-            collection="", started_at=row.get("started_at"), finished_at=row.get("finished_at"),
-            summary=row.get("summary"), artifacts=row.get("artifacts"),
-        ))
+    live_jobs = mgr.list_jobs()
+    live = [BenchmarkRunOut(**job_to_dict(j)) for j in live_jobs]
+    disk = [
+        _disk_run_out(row)
+        for row in disk_rows_not_live({j.id for j in live_jobs}, mgr.discover_disk_runs())
+    ]
     return live + disk
 
 
@@ -293,14 +296,13 @@ async def get_benchmark_run(request: Request, run_id: str) -> BenchmarkRunOut:
     job = mgr.get(run_id)
     if job is not None:
         return BenchmarkRunOut(**job_to_dict(job))
-    for row in mgr.discover_disk_runs():
-        if row["id"] == run_id or row["run_name"] == run_id:
-            return BenchmarkRunOut(
-                id=row["id"], run_name=row["run_name"], status=row["status"],
-                progress=0, total=0, message="completed", top_k=0, hybrid=None,
-                collection="", started_at=row.get("started_at"), finished_at=row.get("finished_at"),
-                summary=row.get("summary"), artifacts=row.get("artifacts"),
-            )
+    rows = mgr.discover_disk_runs()
+    for row in rows:
+        if row["id"] == run_id or row.get("artifact_prefix") == run_id:
+            return _disk_run_out(row)
+    named = [row for row in rows if row["run_name"] == run_id]
+    if len(named) == 1:
+        return _disk_run_out(named[0])
     raise HTTPException(status.HTTP_404_NOT_FOUND, f"benchmark run {run_id!r} not found")
 
 

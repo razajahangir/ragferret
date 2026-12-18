@@ -115,38 +115,8 @@ class BenchmarkManager:
         return self._jobs.get(job_id)
 
     def discover_disk_runs(self) -> list[dict[str, Any]]:
-        """Completed runs on disk (config JSON) for the UI history."""
-        out: list[dict[str, Any]] = []
-        root = self.artifacts_dir()
-        if not root.is_dir():
-            return out
-        for cfg_path in sorted(root.glob("*_config.json"), reverse=True):
-            try:
-                cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            name = cfg_path.name.removesuffix("_config.json")
-            summary_path = root / f"{name}_summary.json"
-            summary = None
-            if summary_path.is_file():
-                try:
-                    summary = json.loads(summary_path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    summary = None
-            out.append({
-                "id": name,
-                "run_name": cfg.get("run_name") or name,
-                "status": "completed",
-                "started_at": cfg.get("started_at"),
-                "finished_at": cfg.get("finished_at"),
-                "summary": summary,
-                "artifacts": {
-                    "config": str(cfg_path.name),
-                    "results": f"{name}_results.csv",
-                    "summary": f"{name}_summary.json",
-                },
-            })
-        return out
+        """Completed runs on disk (config JSON) for the UI history. One row per job."""
+        return load_disk_runs(self.artifacts_dir())
 
     async def start(self, *, run_name: str, top_k: int, hybrid: bool | None, collection: str,
                     reuse_collection: bool, limit: int | None, notes: str | None,
@@ -296,6 +266,62 @@ class BenchmarkManager:
             async with self._lock:
                 if self._active == job.id:
                     self._active = None
+
+
+def stable_run_id(artifact_name: str, cfg: dict[str, Any]) -> str:
+    """Identity shared by the in-memory job and its `{run_name}-{job_id}` artifact files."""
+    job_id = cfg.get("job_id")
+    if isinstance(job_id, str) and job_id.strip():
+        return job_id.strip()
+    tail = artifact_name.rsplit("-", 1)[-1]
+    if len(tail) == 12 and all(c in "0123456789abcdef" for c in tail):
+        return tail
+    return artifact_name
+
+
+def load_disk_runs(root: Path) -> list[dict[str, Any]]:
+    """One history row per benchmark job. Artifact filenames are not a second id."""
+    if not root.is_dir():
+        return []
+    by_id: dict[str, dict[str, Any]] = {}
+    for cfg_path in sorted(root.glob("*_config.json")):
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(cfg, dict):
+            continue
+        name = cfg_path.name.removesuffix("_config.json")
+        summary_path = root / f"{name}_summary.json"
+        summary = None
+        if summary_path.is_file():
+            try:
+                summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                summary = None
+        row = {
+            "id": stable_run_id(name, cfg),
+            "artifact_prefix": name,
+            "run_name": cfg.get("run_name") or name,
+            "status": "completed",
+            "started_at": cfg.get("started_at"),
+            "finished_at": cfg.get("finished_at"),
+            "summary": summary,
+            "artifacts": {
+                "config": cfg_path.name,
+                "results": f"{name}_results.csv",
+                "summary": f"{name}_summary.json",
+            },
+        }
+        previous = by_id.get(row["id"])
+        if previous is None or (row.get("finished_at") or "") >= (previous.get("finished_at") or ""):
+            by_id[row["id"]] = row
+    return sorted(by_id.values(), key=lambda r: r.get("finished_at") or "", reverse=True)
+
+
+def disk_rows_not_live(live_ids: set[str], disk_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop disk copies of jobs that are still in memory (same id, never listed twice)."""
+    return [row for row in disk_rows if row["id"] not in live_ids]
 
 
 def job_to_dict(job: BenchmarkJob) -> dict[str, Any]:

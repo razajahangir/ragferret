@@ -19,7 +19,7 @@ Every other route needs `Authorization: Bearer <key>`. A missing or unknown key 
 | Configuration | What the key can see |
 |---|---|
 | `RAG_API_KEY` | The default project. This is single-key mode. |
-| `RAG_API_KEYS=dialocal:<key>,acme:<key>` | Each key sees only the collections in its project. |
+| `RAG_API_KEYS=alpha:<key>,acme:<key>` | Each key sees only the collections in its project. |
 | Both | `RAG_API_KEY` stays on the default project. It does not see the others. |
 | `RAG_ALLOW_NO_AUTH=true` and no keys | Open, and limited to the default project. |
 

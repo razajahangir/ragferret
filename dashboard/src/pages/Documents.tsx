@@ -133,6 +133,7 @@ export default function Documents() {
         </pre>
       )}
 
+      <div className="table-scroll">
       <table className="table">
         <thead>
           <tr>
@@ -166,6 +167,7 @@ export default function Documents() {
           )}
         </tbody>
       </table>
+      </div>
 
       <ConfirmDialog
         request={confirmRequest}

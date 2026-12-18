@@ -29,32 +29,76 @@ search ─► embed query ─┬─► vector search  (HNSW, cosine) ─┐
 
 ## Quick start
 
+You need [Docker](https://docs.docker.com/get-docker/) with Compose, and Git. Docker Desktop on Mac or Windows is enough. On Linux, install Docker Engine and the Compose plugin, and make sure `docker compose version` works.
+
+The API stays on this computer only (`127.0.0.1`). Nothing is published to your network.
+
+### 1. Get the code
+
 ```bash
 git clone https://github.com/razajahangir/ragferret.git
 cd ragferret
+```
+
+### 2. Start it
+
+```bash
 ./scripts/install.sh
 ```
 
-What the installer does:
-1. Creates `.env` with a generated `RAG_API_KEY` and `POSTGRES_PASSWORD` (re-running keeps existing secrets).
-2. Builds and starts the Docker stack (first run downloads BGE-M3, ~590 MB, into the `models` volume).
-3. Prints your **dashboard URL** (`http://127.0.0.1:8080/`, bound to localhost only) and **API key**.
+On Windows, run that in Git Bash or WSL, not in `cmd`.
 
-Open the dashboard, paste the API key, and you can immediately:
-- **Collections & Documents** — create collections and upload PDF/DOCX/MD/TXT files.
-- **Search lab** — test hybrid vs. vector search, `top_k`, and reranking with per-stage timings.
-- **Settings lab** — tune chunk size/overlap, RRF, reranker, embedding provider/API key, or PostgreSQL connection.
-- **Benchmarks** — run [llm-evals](https://github.com/razajahangir/llm-evals) retrieval benchmarks and compare against shipped baselines.
+The script:
 
-<details>
-<summary>Manual setup (without install script)</summary>
+1. Creates `.env` and fills in a random `RAG_API_KEY` and `POSTGRES_PASSWORD`. If `.env` already has those, it leaves them alone.
+2. Builds the image and starts RagFerret plus PostgreSQL.
+3. Waits until the API answers, then prints the dashboard URL and the API key.
+
+The first start downloads the embedding model (about 590 MB). That can take a few minutes. Later starts reuse it.
+
+### 3. Open the dashboard
+
+Use the URL the script prints. The default is [http://127.0.0.1:8080/](http://127.0.0.1:8080/).
+
+Paste the API key from the script output. That key is also in `.env` as `RAG_API_KEY`. To see it again:
 
 ```bash
-cp .env.example .env          # set POSTGRES_PASSWORD and RAG_API_KEY (openssl rand -hex 18)
-docker compose up -d --build  # builds the API + dashboard image and starts Postgres
-open http://127.0.0.1:8080/   # dashboard (localhost only; uses RAG_PORT from .env)
-curl -s 127.0.0.1:8080/health/ready
+grep '^RAG_API_KEY=' .env
 ```
+
+Then, in the dashboard:
+
+1. **Collections** — create one (any short name, for example `notes`).
+2. **Documents** — upload a PDF, Word, Markdown, or `.txt` file.
+3. **Search** — ask a question and read the passages that come back.
+
+Settings and Benchmarks are optional. Chunk size changes apply to the **next** upload, not to files already stored.
+
+### If something fails
+
+| What you see | What to do |
+| --- | --- |
+| `docker: command not found` | Install Docker, then open a new terminal. |
+| `permission denied` on `./scripts/install.sh` | `chmod +x scripts/install.sh` and run it again. |
+| Port `8080` is already taken | Put another port in `.env`, for example `RAG_PORT=8081`, then run `./scripts/install.sh` again. Open `http://127.0.0.1:8081/`. |
+| Dashboard loads, search says the model is not ready | The model is still downloading. Wait, or run `docker compose logs -f ragferret`. |
+| You lost the API key | `grep '^RAG_API_KEY=' .env` |
+
+Stop the stack with `docker compose down`. Your documents and the downloaded model stay. `docker compose down -v` deletes them.
+
+<details>
+<summary>Manual setup (same result, without the script)</summary>
+
+```bash
+cp .env.example .env
+# Put a password and a key on their own lines (no inline comments):
+#   POSTGRES_PASSWORD=...
+#   RAG_API_KEY=...
+# Generate each with: openssl rand -hex 18
+docker compose up -d --build
+```
+
+Open `http://127.0.0.1:8080/` (or the port in `RAG_PORT`). Check the API with `curl -s 127.0.0.1:8080/health/ready`.
 
 </details>
 
@@ -68,7 +112,7 @@ curl -s 127.0.0.1:8080/health/ready
 - **Offline-capable Docker** — models cache once in `/models`; works without internet afterward.
 - **Retrieval benchmarks** — evaluated on [llm-evals](https://github.com/razajahangir/llm-evals): [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
 
-API reference: [docs/api.md](docs/api.md) · Hosting & Caddy HTTPS: [docs/hosting.md](docs/hosting.md) · Releases: [CHANGELOG.md](CHANGELOG.md).
+API reference: [docs/api.md](docs/api.md) · Hosting & Caddy HTTPS: [docs/hosting.md](docs/hosting.md) · Security notes: [SECURITY.md](SECURITY.md) · Releases: [CHANGELOG.md](CHANGELOG.md).
 
 Image tags for a release such as `v1.1.0` are `ghcr.io/razajahangir/ragferret:1.1.0` and `ghcr.io/razajahangir/ragferret:1`. The process is `python -m rag_service`, and PostgreSQL sits on an internal Docker network with no published port.
 
@@ -252,7 +296,8 @@ project.
 
 Rules: a sentence is never cut, and one longer than the limit becomes its own chunk. Chunks never
 cross a section. The section heading is stored as metadata and prepended to the text that is
-embedded and indexed.
+embedded and indexed. A new `CHUNK_TOKENS` or overlap applies to the next upload only. Documents
+already stored keep the chunks they were ingested with until you upload them again.
 
 Token counts are estimated (`TOKEN_COUNTER=approx`), so api mode needs no tokenizer. Use
 `TOKEN_COUNTER=model` for exact BGE-M3 counts in local mode.
